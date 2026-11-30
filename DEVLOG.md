@@ -6,12 +6,24 @@ under `.github/assets/readings` as WebP files named by their day, each on the da
 the notes written beside them as Markdown files named the same way. A line under Done names the item
 of .github/REVIEW.md or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
+## 2026-11-30
+
+![](.github/assets/readings/2026-11-30-item-5-strokes.webp)
+Rough noise and two hills on 129 by 129 points with no stroke and then one stroke of each kind along
+the same curved path, 12 m wide, seen from the side and from above with a line each meter, the
+ground raised 6 m, lowered 6 m, flattened to 6 m and smoothed.
+
 ## 2026-11-25
 
 ![](.github/assets/readings/2026-11-25-readme-erosion.webp)
 Noise with a dome of 40 m and a cone of 30 m on 193 by 193 points, drawn oblique and lit from one
 side at nine samples a pixel, before hydraulic erosion and after 150,000 droplets, the hills cut
 into channels and the ground roughened.
+
+Commits that day
+
+- `a69008f` The readings' drawings average nine samples a pixel so their edges are smooth, and the
+  README's picture is taken again with them.
 
 ## 2026-11-22
 

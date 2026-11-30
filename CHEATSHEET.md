@@ -178,6 +178,23 @@ DensityMap Of(SplatMap splat, int material);             // A map of one materia
 HeightPicture ToPicture();                               // The map as a picture of its shares, a texel a point, which an engine gives a Masked step by a name through ILandscapePictures
 float At(Heightfield field, Vector2 place);              // The density at a place over a field of the map's size, bilinear between its points
 
+record Stroke                                            // A pass of a hand over the ground kept as a step, a path of points across the ground with a radius, a falloff and a strength, which raises the ground, lowers it, presses it flat to a height or smooths it along the path
+Stroke(StrokeEffect effect, IReadOnlyList<Vector2> path, float radius, float falloff, float strength, float height = 0f);  // A stroke of an effect along a path
+StrokeEffect Effect { get; init; }                       // What the stroke does to the ground
+IReadOnlyList<Vector2> Path { get; init; }               // The points the stroke passes through in order, X in X and Z in Y, about the field's middle
+float Radius { get; init; }                              // How far from the path a point is touched, in meters
+float Falloff { get; init; }                             // The share of the radius, from nothing up to one, over which the touch fades
+float Strength { get; init; }                            // A raise's or lower's meters at a whole weight, and a flatten's or smooth's share of the way to its target
+float Height { get; init; }                              // The height a flatten draws the ground to, in meters, which no other effect reads
+float Weight(float distance);                            // The weight of a point a distance from the path, from nothing to one
+bool Equals(Stroke? other);                              // Whether two strokes do the same along the same path, point for point
+
+enum StrokeEffect                                        // What a Stroke does to the ground its path passes over
+Raise = 0,                                               // The ground rises by the stroke's strength in meters where the weight is whole
+Lower = 1,                                               // The ground sinks by the stroke's strength in meters where the weight is whole
+Flatten = 2,                                             // The ground is drawn toward the stroke's height by the share its strength and weight give, so the path stands at the height and its edge keeps the ground's, as a level for a building is laid
+Smooth = 3,                                              // The ground is drawn toward its own blur, the one a Smoothing pass makes, by the share its strength and weight give
+
 record Hole                                              // A hole in the ground, the cells whose middles lie within its radius of its place, which no tile draws and no ray meets, for a cave's or a tunnel's mouth an engine fills with a mesh of its own
 Hole(Vector2 place, float radius);                       // A hole of a radius at a place
 Vector2 Place { get; init; }                             // Its middle across the ground, X in X and Z in Y, about the field's middle

@@ -69,6 +69,13 @@ var recipes = new Dictionary<string, Recipe>
         new PictureStamp("ridge", new(20f, 30f), new(40f, 20f), 6f, StampBlend.Add, 4f),
     ]),
     ["splat"] = Splat(),
+    // Rough noise and two hills, then the same with one stroke over it of each kind along the same
+    // curved path, which raises the ground, lowers it, flattens it to 6 m and smooths it.
+    ["strokes-before"] = Strokes(null),
+    ["strokes-raise"] = Strokes(StrokeEffect.Raise),
+    ["strokes-lower"] = Strokes(StrokeEffect.Lower),
+    ["strokes-flatten"] = Strokes(StrokeEffect.Flatten),
+    ["strokes-smooth"] = Strokes(StrokeEffect.Smooth),
 };
 
 // The splat recipe's materials as the tests give them, sand, grass, rock and snow, and a color
@@ -220,6 +227,20 @@ static Recipe Droplets(bool eroded) => new(193, 193, 1f,
     new Stamp(StampShape.Dome, new(-30f, -20f), 60f, 40f),
     new Stamp(StampShape.Cone, new(45f, 40f), 40f, 30f),
     .. eroded ? new LandscapeStep[] { new HydraulicErosion(8, 150_000) } : [],
+]);
+
+static Recipe Strokes(StrokeEffect? effect) => new(129, 129, 1f,
+[
+    new Noise(21, 12f, 7, 4f, 0.85f),
+    new Stamp(StampShape.Dome, new(-30f, -20f), 40f, 18f),
+    new Stamp(StampShape.Dome, new(35f, 30f), 35f, 14f),
+    .. effect is { } e
+        ? new LandscapeStep[]
+        {
+            new Stroke(e, [new(-45f, -35f), new(-15f, 5f), new(15f, -5f), new(45f, 30f)], 12f, 0.6f,
+                e is StrokeEffect.Raise or StrokeEffect.Lower ? 6f : 1f, 6f),
+        }
+        : [],
 ]);
 
 static Recipe Erosion(bool eroded) => new(129, 129, 1f,

@@ -56,6 +56,16 @@ this code becoming the binding of the module's interfaces (N 2.1) and the rest d
 used by an engine is committed here first and pushed before the engine's commit that moves the
 pointer. One commit an engine, after item 3's first part.
 
+5. **Strokes recorded as steps, item 3's next part, one commit.** Chosen on 2026-11-30. A stroke on
+    the heightfield is a step of the recipe like a stamp, a mask or an erosion, written and read as
+    JSON by its kind and rebuilt from the first changed step. It holds its path as points in the
+    field's plane with a radius, a falloff and a strength, raises, lowers, flattens to a height or
+    smooths along the path, and the module gives the step and its application alone, no editor and
+    no input, which stay a host's. Tests hold the three kinds on a flat field, a stroke's JSON, a
+    stroke across a tile's edge with the tile's skirt and error after it, the refusals, and the
+    pinned hash on the three systems. The reading in the dump shows a field before and after one
+    stroke of each kind in a white sheet. The erosion filter's port under MPL-2.0 is not taken.
+
 ## Verdicts
 
 None yet.
@@ -629,3 +639,15 @@ The repositories' new names in the commit carrying this line. Tools moves to `13
 which named no fact new or changed, the Tools submodule's address is `EggyStudio/3DEngine.Tools`,
 and the README's link row and its submodule command name `EggyStudio/3DEngine.Landscape`, no address
 of a module's old name left outside the review's files. The tests pass, 138.
+
+Strokes in the commit carrying this line, item 5 of Now. Its tests came first and failed for want
+of the types. `Stroke` is a step of the recipe like a stamp, a path of points in the field's plane
+with a radius, a falloff and a strength, which raises the ground, lowers it, presses it to a height
+or draws it toward its own blur by `StrokeEffect`, each point weighed by its distance from the
+nearest part of the path so a path that crosses itself touches a point once, and written and read as
+JSON by its kind `stroke`, rebuilt from the first changed step by the builder. The module gives the
+step and its application alone, no editor and no input. Tests hold the four kinds on a flat field,
+the JSON and its refusals, a stroke across a tile's edge with the skirt and the error after it, the
+bits at one thread and at eight, and the hash `11682726082175435499` pinned from a Linux read. The
+reading is `2026-11-30-item-5-strokes.webp`, a field before and after one stroke of each kind. The
+tests pass, 162.
