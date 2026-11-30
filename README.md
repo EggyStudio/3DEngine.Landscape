@@ -29,7 +29,7 @@ the one interface it declares, `ILandscapePictures`, where it binds the module.
 | `NormalMap` | The field's normals as RGBA bytes, a texel a point, the way up in the field's axes from minus one at 0 to one at 255, written again over a change, which lights a tile drawn far off at the field's own detail |
 | `Placement`, `PlacementRule`, `DensityMap` | The places a planting gives, as a place and a seed each, kept by a rule's ranges of height and steepness and a density map, painted or taken from a splat material, and lifted onto the ground as `Planted` with the ground's normal |
 | `LandscapeGeometry` | The field cut into square tiles of triangles, each a `LandscapeMesh` of positions, normals, texture coordinates over the whole field, indices with their 16-bit `ShortIndices` and its bounds, at a step of every point or coarser with a skirt below its edges for a tile drawn far off |
-| `LandscapeLod`, `LandscapeNode`, `LandscapeEdges`, `LandscapeFrustum` | A continuous level of detail on the CPU: from the eye's place and a screen error a host names, a quadtree of squares of the field to draw, each tile a leaf and each level above it the same grid over twice the width, with its level, its box, its error, the distances between which its corners move to the coarser grid and the edges that meet a coarser neighbor, those a view's planes leave out dropped, with the ranges grown so that no neighbor is more than a level off and no crack opens |
+| `LandscapeLod`, `LandscapeNode`, `LandscapeEdges`, `LandscapeFrustum` | A continuous level of detail on the CPU: from the eye's place and a screen error a host names, a quadtree of squares of the field to draw, each tile a leaf and each level above it the same grid over twice the width, with its level, its box, its error, the distances between which its corners move to the coarser grid and the edges that meet a coarser neighbor, those a view's planes leave out dropped, with the ranges grown so that no neighbor is more than a level off and no crack opens, and the one grid's indices every node shares, its skirt hung along the field's outer edge alone |
 
 A recipe gives the same heights to the bit on Linux, Windows and macOS, since its steps use only
 the arithmetic IEEE 754 rounds alike on every system, and a test holds a recipe's heights to a hash
@@ -44,7 +44,8 @@ dotnet run --no-cache build/reading.cs -- <folder> <stamps|erosion-before|erosio
 ```
 
 `build/bench.cs` builds a recipe of every step at 513, 1,025, 2,049 and 4,097 points a side and
-prints each stage's time and bytes a point, a timing to run alone on the machine:
+prints each stage's time and bytes a point, the level of detail's reckoning, and the time and the
+nodes of a frame's selection over ten eyes, a timing to run alone on the machine:
 
 ```bash
 dotnet run -c Release --no-cache build/bench.cs -- <numbers.json>
@@ -177,6 +178,28 @@ return place - odd * (step * amount);
 ```
 
 A node of the coarsest level has an infinite start and end, so its amount is nothing.
+
+### Fitting the grid to a node
+
+Every node, whatever its level, is the same grid of `TileCells + 1` corners a side, so a host holds
+one vertex buffer of the grid's places, the column and the row of each corner in the node, and
+draws every node with it, the node's level, first column and row and morph range going to the
+vertex program a node at a time. `LandscapeLod.Indices` gives the triangles, one array shared by
+every node whatever its level that lies on the same outer edges of the field, so a host holds at
+most nine of them, since a node lies on none of the field's edges, on one or at a corner on two.
+`LandscapeLod.Outer` names those edges for a node. No skirt hangs inside the field, since the morph
+leaves no crack there, and along an outer edge the array adds a corner below each edge corner,
+counted by `LandscapeLod.Corners` and placed as the corner above it, moved by the morph with it and
+then lowered by `LandscapeLod.Skirt`, which hides the gap a neighboring field's grid leaves at
+another level and the field's side seen from the ground.
+
+```csharp
+foreach (var node in lod.Select(eye, frustum))
+{
+    var outer = lod.Outer(node);
+    engine.DrawGrid(grid, lod.Indices(outer), lod.Corners(outer), node, lod.Skirt);
+}
+```
 
 ## Building and testing
 

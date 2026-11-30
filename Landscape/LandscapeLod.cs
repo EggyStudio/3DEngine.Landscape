@@ -39,6 +39,7 @@ public sealed class LandscapeLod
     private readonly float[] _ranges;
     private readonly float[] _rangesSquared;
     private readonly float[] _morphStart;
+    private readonly float _skirt;
 
     /// <summary>Reckons the levels of a field and the range of each from a screen error.</summary>
     /// <param name="field">The field to draw, which is kept and not changed.</param>
@@ -83,6 +84,14 @@ public sealed class LandscapeLod
         BuildLeaves(options, tilesX, tilesZ);
         for (var level = 1; level <= _top; level++) BuildLevel(level, options, tilesX, tilesZ);
 
+        var worst = 0f;
+        foreach (var level in _nodes)
+        {
+            foreach (var node in level) worst = MathF.Max(worst, node.Error);
+        }
+
+        _skirt = worst == 0f ? 0f : 2f * worst + 0.001f;
+
         _ranges = new float[_top + 1];
         _rangesSquared = new float[_top + 1];
         _morphStart = new float[_top + 1];
@@ -117,6 +126,97 @@ public sealed class LandscapeLod
     /// next, in the order of the levels, the coarsest level's infinite.
     /// </summary>
     public IReadOnlyList<float> Ranges => _ranges;
+
+    /// <summary>
+    /// How far in meters the skirt of a node hangs below the field's outer edge, nothing where
+    /// every level lies on the field's points.
+    /// </summary>
+    /// <remarks>
+    /// Twice the most any node's grid stands off the field's points, and a thousandth of a meter
+    /// more for the rounding of the lines, as <see cref="LandscapeGeometry.SkirtDepth"/> reckons it
+    /// for tiles at different steps. Within the field the morph closes every crack and no skirt
+    /// hangs, so the skirt only hides the gap a neighboring field's grid, drawn at another level
+    /// along the same edge, leaves, and the field's side seen from the ground.
+    /// </remarks>
+    public float Skirt => _skirt;
+
+    /// <summary>
+    /// The edges of a node that lie on the field's outer edge, where a skirt hangs.
+    /// </summary>
+    /// <param name="node">A node of this selection's levels.</param>
+    /// <returns>The edges, none for a node wholly within the field.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The node's level, column or row is not one the field has.
+    /// </exception>
+    /// <remarks>
+    /// A node's far edge counts as the field's where the node's span reaches the field's last
+    /// tile, which holds for a node cut short as much as for a whole one.
+    /// </remarks>
+    public LandscapeEdges Outer(LandscapeNode node)
+    {
+        if (node.Level < 0 || node.Level > _top) throw new ArgumentOutOfRangeException(nameof(node), node.Level, "The node's level is one of the field's.");
+        var (columns, rows) = _count[node.Level];
+        if (node.Column < 0 || node.Column >= columns) throw new ArgumentOutOfRangeException(nameof(node), node.Column, "The node's column is one of its level's.");
+        if (node.Row < 0 || node.Row >= rows) throw new ArgumentOutOfRangeException(nameof(node), node.Row, "The node's row is one of its level's.");
+        var edges = LandscapeEdges.None;
+        if (node.Column == 0) edges |= LandscapeEdges.LeastX;
+        if (node.Column == columns - 1) edges |= LandscapeEdges.GreatestX;
+        if (node.Row == 0) edges |= LandscapeEdges.LeastZ;
+        if (node.Row == rows - 1) edges |= LandscapeEdges.GreatestZ;
+        return edges;
+    }
+
+    /// <summary>
+    /// The triangles of a node's grid with a skirt along each of the edges named, the one array
+    /// every node of any level that lies on the same outer edges is drawn with.
+    /// </summary>
+    /// <param name="outer">
+    /// The edges the skirt hangs from, as <see cref="Outer"/> gives them.
+    /// </param>
+    /// <returns>
+    /// Indices into the corners, <see cref="Corners"/> of them, three to a triangle, shared and so
+    /// not to be changed.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The edges are not some of the four.
+    /// </exception>
+    /// <remarks>
+    /// The corners are the node's grid a row at a time, each row along X and the rows along Z,
+    /// <c>TileCells + 1</c> a side, and after them a corner below each edge corner of each skirted
+    /// edge, in the order of the least Z, the greatest Z, the least X and the greatest X, each
+    /// along its own axis. A host places a skirt corner as the surface corner above it and lowers
+    /// it by <see cref="Skirt"/>. The array is the same whatever the level, since a level lays
+    /// the same grid over a wider square, so a host holds at most sixteen of them and a node
+    /// within the field draws with the one that has no skirt.
+    /// </remarks>
+    public uint[] Indices(LandscapeEdges outer)
+    {
+        CheckEdges(outer);
+        return LandscapeGeometry.Indices(TileCells + 1, TileCells + 1, outer);
+    }
+
+    /// <summary>
+    /// How many corners a node's grid has with a skirt along the edges named.
+    /// </summary>
+    /// <param name="outer">
+    /// The edges the skirt hangs from, as <see cref="Outer"/> gives them.
+    /// </param>
+    /// <returns>
+    /// The corners of the grid and of the skirts, the count <see cref="Indices"/> reads.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The edges are not some of the four.
+    /// </exception>
+    public int Corners(LandscapeEdges outer)
+    {
+        CheckEdges(outer);
+        return (TileCells + 1) * (TileCells + 1 + System.Numerics.BitOperations.PopCount((uint)outer));
+    }
+
+    private static void CheckEdges(LandscapeEdges outer)
+    {
+        if ((int)outer is < 0 or > 15) throw new ArgumentOutOfRangeException(nameof(outer), outer, "The edges are some of the four.");
+    }
 
     /// <summary>
     /// Where a corner of a node is drawn along one axis, the place of its point in the field's grid

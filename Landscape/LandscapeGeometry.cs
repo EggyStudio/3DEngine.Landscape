@@ -126,7 +126,7 @@ public static class LandscapeGeometry
             foreach (var z in zs) Corner(xs[^1], z, skirt);
         }
 
-        return new LandscapeMesh(column, row, positions, normals, uvs, Holed(field, firstColumn, firstRow, xs, zs, Indices(width, depth, skirted)));
+        return new LandscapeMesh(column, row, positions, normals, uvs, Holed(field, firstColumn, firstRow, xs, zs, Indices(width, depth, skirted ? AllEdges : LandscapeEdges.None)));
     }
 
     // A tile's indices with the triangles of each of its cells that holds a hole's cell left out,
@@ -300,16 +300,19 @@ public static class LandscapeGeometry
             throw new ArgumentOutOfRangeException(nameof(skirt), skirt, "A skirt is a finite number of meters at or above nothing.");
     }
 
-    // One array of indices for every tile of a width and a depth in corners, with or without a
-    // skirt, made once and shared, since every such tile joins its corners in the same order and a
-    // field of 4,097 points a side otherwise allocated 4,096 copies of it, 24 bytes a point of its
-    // tiles' 57.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Width, int Depth, bool Skirted), uint[]> SharedIndices = new();
+    private const LandscapeEdges AllEdges = LandscapeEdges.LeastX | LandscapeEdges.GreatestX | LandscapeEdges.LeastZ | LandscapeEdges.GreatestZ;
 
-    private static uint[] Indices(int width, int depth, bool skirted) => SharedIndices.GetOrAdd((width, depth, skirted), static size =>
+    // One array of indices for every tile or node of a width and a depth in corners with the same
+    // edges skirted, made once and shared, since every such grid joins its corners in the same
+    // order and a field of 4,097 points a side otherwise allocated 4,096 copies of it, 24 bytes a
+    // point of its tiles' 57.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Width, int Depth, LandscapeEdges Skirt), uint[]> SharedIndices = new();
+
+    internal static uint[] Indices(int width, int depth, LandscapeEdges skirt) => SharedIndices.GetOrAdd((width, depth, skirt), static size =>
     {
-        var (width, depth, skirted) = size;
-        var indices = new List<uint>((width - 1) * (depth - 1) * 6 + (skirted ? 12 * (width + depth) : 0));
+        var (width, depth, skirt) = size;
+        var sides = System.Numerics.BitOperations.PopCount((uint)skirt);
+        var indices = new List<uint>((width - 1) * (depth - 1) * 6 + 6 * sides * Math.Max(width, depth));
 
         // Each cell's two triangles, its near corners first. Seen from above with X to the right, Z
         // runs down the picture, and near-left, far-left, near-right turns counter-clockwise.
@@ -325,28 +328,32 @@ public static class LandscapeGeometry
             }
         }
 
-        if (!skirted) return [.. indices];
+        if (skirt == LandscapeEdges.None) return [.. indices];
 
-        // Each edge's corners and the skirt's below them, the edge along X at the least Z and
-        // the greatest, then along Z at the least X and the greatest. Taken from one edge corner to
-        // the next and down, a segment's triangles face the way the edge runs turned a quarter
-        // clockwise seen from above, out of the tile at the least Z and the greatest X and into it
-        // at the other two, which take their corners the other way round.
-        var skirtStart = (uint)(width * depth);
-        void Edge(Func<int, uint> surface, uint below, int corners, bool outward)
+        // Each skirted edge's corners and the skirt's below them, the edge along X at the least Z
+        // and the greatest, then along Z at the least X and the greatest, each present one after
+        // the one before. Taken from one edge corner to the next and down, a segment's triangles
+        // face the way the edge runs turned a quarter clockwise seen from above, out of the tile at
+        // the least Z and the greatest X and into it at the other two, which take their corners the
+        // other way round.
+        var below = (uint)(width * depth);
+        void Edge(LandscapeEdges which, Func<int, uint> surface, int corners, bool outward)
         {
+            if (!skirt.HasFlag(which)) return;
             for (var k = 0; k + 1 < corners; k++)
             {
                 var (e0, e1, s0, s1) = (surface(k), surface(k + 1), below + (uint)k, below + (uint)k + 1);
                 if (outward) indices.AddRange([e0, e1, s0, e1, s1, s0]);
                 else indices.AddRange([e0, s0, e1, e1, s0, s1]);
             }
+
+            below += (uint)corners;
         }
 
-        Edge(k => (uint)k, skirtStart, width, true);
-        Edge(k => (uint)((depth - 1) * width + k), skirtStart + (uint)width, width, false);
-        Edge(k => (uint)(k * width), skirtStart + 2u * (uint)width, depth, false);
-        Edge(k => (uint)(k * width + width - 1), skirtStart + 2u * (uint)width + (uint)depth, depth, true);
+        Edge(LandscapeEdges.LeastZ, k => (uint)k, width, true);
+        Edge(LandscapeEdges.GreatestZ, k => (uint)((depth - 1) * width + k), width, false);
+        Edge(LandscapeEdges.LeastX, k => (uint)(k * width), depth, false);
+        Edge(LandscapeEdges.GreatestX, k => (uint)(k * width + width - 1), depth, true);
         return [.. indices];
     });
 }

@@ -19,8 +19,16 @@ near corner at 6 m, 50 m and 120 m, colored by level from above and from the sid
 every triangle's edges where two levels meet, the finer one's corners moved toward the coarser one's
 grid.
 
+![](.github/assets/readings/2026-11-30-item-6-lod-band.webp)
+Noise and a cone on 257 by 257 points, a strip across the boundary of a finer node and the coarser
+one beside it for an eye at 50 m and one at 120 m, every triangle's edges drawn, each corner the
+morph moved a dark red dot with a ring where it stands at full detail, the dots near the eye on
+their rings and those at the boundary on the coarser grid's corners.
+
 Commits that day
 
+- `558a7ca` The morph of a corner is one function with its text in the README, with a reading at
+  three eye heights.
 - `995a63b` The level of detail is chosen on the CPU as a quadtree of nodes, each with its morph
   span and the sides that meet a coarser neighbor.
 - `040bed5` A stroke is a step of the recipe that raises, lowers, flattens or smooths the ground

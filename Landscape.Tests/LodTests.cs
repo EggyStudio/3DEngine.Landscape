@@ -611,7 +611,208 @@ public class LodTests
         Assert.Contains("```csharp\n" + text + "\n```", readme, StringComparison.Ordinal);
     }
 
+    private static readonly LandscapeEdges[] Sets = [.. Enumerable.Range(0, 16).Select(bits => (LandscapeEdges)bits)];
+
+    [Fact]
+    public void A_Node_Names_The_Edges_Of_The_Field_It_Lies_On_Whatever_Its_Level()
+    {
+        var lod = Lod();
+        foreach (var eye in Eyes())
+        {
+            var nodes = lod.Select(eye);
+            foreach (var node in nodes)
+            {
+                var span = Cells << node.Level;
+                var expected = LandscapeEdges.None;
+                if (node.FirstColumn == 0) expected |= LandscapeEdges.LeastX;
+                if (node.FirstColumn + span >= 256) expected |= LandscapeEdges.GreatestX;
+                if (node.FirstRow == 0) expected |= LandscapeEdges.LeastZ;
+                if (node.FirstRow + span >= 256) expected |= LandscapeEdges.GreatestZ;
+                Assert.Equal(expected, lod.Outer(node));
+            }
+
+            // The field's whole boundary is the outer edges of the nodes along it, none missing.
+            var (least, greatest, front, back) = (0, 0, 0, 0);
+            foreach (var node in nodes)
+            {
+                var span = Cells << node.Level;
+                var outer = lod.Outer(node);
+                if (outer.HasFlag(LandscapeEdges.LeastX)) least += Math.Min(span, 256 - node.FirstRow);
+                if (outer.HasFlag(LandscapeEdges.GreatestX)) greatest += Math.Min(span, 256 - node.FirstRow);
+                if (outer.HasFlag(LandscapeEdges.LeastZ)) front += Math.Min(span, 256 - node.FirstColumn);
+                if (outer.HasFlag(LandscapeEdges.GreatestZ)) back += Math.Min(span, 256 - node.FirstColumn);
+            }
+
+            Assert.Equal([256, 256, 256, 256], [least, greatest, front, back]);
+        }
+    }
+
+    [Fact]
+    public void A_Field_Cut_Short_Of_A_Power_Of_Two_Names_Its_Far_Edge_On_The_Nodes_Cut_Short()
+    {
+        var field = new Recipe(41, 25, 2f, [new Noise(2, 10f, 3, 3f)]).Build();
+        var lod = new LandscapeLod(field, 4f, 500f, Cells);
+        foreach (var node in lod.Select(new Vector3(0f, 30f, 0f)))
+        {
+            var span = Cells << node.Level;
+            Assert.Equal(node.FirstColumn + span >= 40, lod.Outer(node).HasFlag(LandscapeEdges.GreatestX));
+            Assert.Equal(node.FirstRow + span >= 24, lod.Outer(node).HasFlag(LandscapeEdges.GreatestZ));
+        }
+    }
+
+    [Fact]
+    public void One_Index_Array_Serves_Every_Node_Of_A_Level_With_The_Same_Outer_Edges()
+    {
+        var lod = Lod();
+        var seen = new Dictionary<LandscapeEdges, uint[]>();
+        foreach (var eye in Eyes())
+        {
+            foreach (var node in lod.Select(eye))
+            {
+                var indices = lod.Indices(lod.Outer(node));
+                if (seen.TryGetValue(lod.Outer(node), out var first)) Assert.Same(first, indices);
+                else seen[lod.Outer(node)] = indices;
+            }
+        }
+
+        // A node lies on none of the field's edges, on one or, at a corner, on two, nine sets of
+        // the sixteen, and the eyes about the field select them all.
+        Assert.Equal(9, seen.Count);
+        Assert.Same(lod.Indices(LandscapeEdges.None), lod.Indices(LandscapeEdges.None));
+    }
+
+    [Fact]
+    public void The_Indices_Of_A_Node_With_No_Outer_Edge_Are_The_Grid_Alone_And_Each_Edge_Adds_Its_Skirt()
+    {
+        var lod = Lod();
+        var surface = Cells * Cells * 6;
+        Assert.Equal(surface, lod.Indices(LandscapeEdges.None).Length);
+        Assert.Equal((Cells + 1) * (Cells + 1), lod.Corners(LandscapeEdges.None));
+        foreach (var edges in Sets)
+        {
+            var sides = System.Numerics.BitOperations.PopCount((uint)edges);
+            var indices = lod.Indices(edges);
+            Assert.Equal(surface + sides * Cells * 6, indices.Length);
+            Assert.Equal((Cells + 1) * (Cells + 1) + sides * (Cells + 1), lod.Corners(edges));
+            Assert.All(indices, index => Assert.True(index < lod.Corners(edges)));
+            Assert.Equal(0, indices.Length % 3);
+        }
+    }
+
+    [Fact]
+    public void A_Skirt_Triangle_Stands_On_An_Outer_Edge_And_On_No_Other()
+    {
+        var lod = Lod();
+        var surface = (uint)((Cells + 1) * (Cells + 1));
+        foreach (var edges in Sets)
+        {
+            var indices = lod.Indices(edges);
+            // The edges the skirts hang from, in the order the corners follow the surface.
+            var order = new[] { LandscapeEdges.LeastZ, LandscapeEdges.GreatestZ, LandscapeEdges.LeastX, LandscapeEdges.GreatestX }
+                .Where(edge => edges.HasFlag(edge)).ToArray();
+            var skirtTriangles = new List<uint[]>();
+            for (var t = Cells * Cells * 6; t < indices.Length; t += 3) skirtTriangles.Add(indices[t..(t + 3)]);
+            Assert.Equal(order.Length * Cells * 2, skirtTriangles.Count);
+            for (var e = 0; e < order.Length; e++)
+            {
+                var triangles = skirtTriangles.Skip(e * Cells * 2).Take(Cells * 2).ToArray();
+                foreach (var triangle in triangles)
+                {
+                    foreach (var index in triangle)
+                    {
+                        if (index < surface)
+                        {
+                            var (i, j) = ((int)index % (Cells + 1), (int)index / (Cells + 1));
+                            var lies = order[e] switch
+                            {
+                                LandscapeEdges.LeastZ => j == 0,
+                                LandscapeEdges.GreatestZ => j == Cells,
+                                LandscapeEdges.LeastX => i == 0,
+                                _ => i == Cells,
+                            };
+                            Assert.True(lies, $"{edges} {order[e]} {index}");
+                        }
+                        else
+                        {
+                            var (from, to) = (surface + (uint)(e * (Cells + 1)), surface + (uint)((e + 1) * (Cells + 1)));
+                            Assert.InRange(index, from, to - 1);
+                        }
+                    }
+
+                    // A segment's triangles have two corners on the edge or one.
+                    Assert.Contains(triangle.Count(index => index >= surface), new[] { 1, 2 });
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_Indices_Of_A_Tile_And_Of_A_Node_Agree_Where_The_Tile_Has_Its_Skirt_All_Round()
+    {
+        var field = new Recipe(Cells + 1, Cells + 1, 1f, [new Noise(2, 3f, 3, 1f)]).Build();
+        var lod = new LandscapeLod(field, 4f, 500f, Cells);
+        var all = LandscapeEdges.LeastX | LandscapeEdges.GreatestX | LandscapeEdges.LeastZ | LandscapeEdges.GreatestZ;
+        Assert.Equal(LandscapeGeometry.Tile(field, 0, 0, Cells, 1, 1f).Indices, lod.Indices(all));
+        Assert.Equal(LandscapeGeometry.Tile(field, 0, 0, Cells).Indices, lod.Indices(LandscapeEdges.None));
+        Assert.Same(LandscapeGeometry.Tile(field, 0, 0, Cells).Indices, lod.Indices(LandscapeEdges.None));
+    }
+
+    [Fact]
+    public void The_Skirt_Reaches_Below_The_Greatest_Gap_Two_Nodes_Of_Different_Levels_Leave()
+    {
+        var (field, lod) = (Ground(), Lod());
+        var worst = 0f;
+        for (var step = 2; step <= 8; step *= 2)
+        {
+            for (var z = 0; z < 32; z++)
+            {
+                for (var x = 0; x < 32; x++) worst = MathF.Max(worst, LandscapeGeometry.StepError(field, x, z, step, Cells));
+            }
+        }
+
+        Assert.True(worst > 0f);
+        Assert.Equal(2f * worst + 0.001f, lod.Skirt);
+        var flat = new LandscapeLod(new Recipe(65, 65, 1f, []).Build(), 4f, 500f, Cells);
+        Assert.Equal(0f, flat.Skirt);
+    }
+
+    [Fact]
+    public void An_Edge_Set_Or_Node_The_Grid_Does_Not_Have_Is_Refused_By_Name()
+    {
+        var lod = Lod();
+        Assert.Throws<ArgumentOutOfRangeException>("outer", () => lod.Indices((LandscapeEdges)16));
+        Assert.Throws<ArgumentOutOfRangeException>("outer", () => lod.Corners((LandscapeEdges)(-1)));
+        var node = lod.Select(Vector3.Zero)[0];
+        Assert.Throws<ArgumentOutOfRangeException>("node", () => lod.Outer(node with { Level = 9 }));
+        Assert.Throws<ArgumentOutOfRangeException>("node", () => lod.Outer(node with { Column = 99 }));
+        Assert.Throws<ArgumentOutOfRangeException>("node", () => lod.Outer(node with { Row = -1 }));
+    }
+
+    [Fact]
+    public void The_Indices_Of_Every_Set_Of_Edges_Are_The_Same_On_Every_System()
+    {
+        var lod = Lod();
+        var hash = 14695981039346656037ul;
+        foreach (var edges in Sets)
+        {
+            foreach (var index in lod.Indices(edges))
+            {
+                for (var shift = 0; shift < 32; shift += 8)
+                {
+                    hash ^= (index >> shift) & 0xFF;
+                    hash *= 1099511628211ul;
+                }
+            }
+        }
+
+        Assert.Equal(PinnedIndices, hash);
+    }
+
     // The hash of the selection of ten eyes and the ranges, read on Linux at the commit that wrote
     // these tests and held on Windows and macOS by the build workflow.
     private const ulong PinnedSelection = 8534686779075712516ul;
+
+    // The hash of the indices of the sixteen sets of edges, read on Linux at the commit that wrote
+    // these tests and held on Windows and macOS by the build workflow.
+    private const ulong PinnedIndices = 822158455524677509ul;
 }

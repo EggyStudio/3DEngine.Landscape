@@ -16,8 +16,8 @@
 // meter of height from above on white, every fifth darker, which shows the shape a single light
 // hides where it falls along a slope. The two drawings are made at three samples a pixel each way
 // and averaged, so their edges are smooth. The lod recipe writes lod-<n>-above.png,
-// lod-<n>-side.png and lod-<n>-detail.png instead, for an eye over the near corner at three
-// heights.
+// lod-<n>-side.png, lod-<n>-band.png and lod-<n>-detail.png instead, for an eye over the near
+// corner at three heights.
 using System.IO.Compression;
 using System.Numerics;
 using Landscape;
@@ -216,8 +216,8 @@ static int StepAt(Heightfield field, Vector3 corner)
 
 // The lod recipe, the field's selected nodes for an eye over the near corner at three heights, each
 // node a mesh of its own corners moved by LandscapeLod.Morph and colored by its level. It writes
-// lod-<n>-above.png and lod-<n>-side.png for n from 1 to 3, and a line to the console of how
-// many nodes of each level the eye selected.
+// lod-<n>-above.png, lod-<n>-side.png, lod-<n>-band.png and lod-<n>-detail.png for n from 1 to 3,
+// and a line to the console of how many nodes of each level the eye selected.
 static int Lod(Heightfield field, string folder)
 {
     var lod = new LandscapeLod(field, screenError: 4f, focalPixels: 500f, tileCells: 8);
@@ -238,6 +238,28 @@ static int Lod(Heightfield field, string folder)
             Console.WriteLine(path);
         }
 
+        // The band, the nodes of the level whose corners the morph moves, from above with every
+        // triangle's edges. Each corner moved is a dark dot where the morph puts it and a ring
+        // where it would stand at full detail, so each other corner is seen sliding onto the
+        // coarser grid's edge as the distance grows toward the end of the range.
+        var (band, bandLevel, bandYaw) = Band(field, nodes, meshes, eye);
+        if (band.Length > 0)
+        {
+            var marks = new List<(Vector3 Place, Vector3 Color, bool Ring)>();
+            foreach (var t in band.Where(t => nodes[t].Level == bandLevel))
+            {
+                foreach (var (own, morphed) in Moved(field, nodes[t], meshes[t]))
+                {
+                    marks.Add((own, new Vector3(0.45f, 0.45f, 0.45f), true));
+                    marks.Add((morphed, new Vector3(0.65f, 0.1f, 0.1f), false));
+                }
+            }
+
+            var strip = Path.Combine(folder, $"lod-{n + 1}-band.png");
+            WritePng(strip, Smooth(Draw(band.Select(t => meshes[t]).ToArray(), place => levelColors[0], NoMap, bandYaw, 90f * MathF.PI / 180f, sun, 900 * Samples, k => levelColors[Math.Min(nodes[band[k]].Level, 3)], edges: true, marks: marks), Samples));
+            Console.WriteLine(strip + $" level {bandLevel}, {band.Length} nodes, {marks.Count / 2} corners moved");
+        }
+
         // The detail, the nearest pair of neighbors a level apart with the nodes about them, drawn
         // with every triangle's edges, which shows the corners of the finer one on their way to the
         // coarser one's grid.
@@ -255,6 +277,65 @@ static int Lod(Heightfield field, string folder)
     }
 
     return 0;
+}
+
+// The selected nodes of a strip across the boundary where a finer node borders one a level
+// coarser, the strip two of the finer nodes wide and running four of them from the boundary toward
+// the eye, with the finer node's level and the yaw that turns the strip's long side across the
+// picture. The boundary is the one of the finer node nearest the eye whose corners the morph moves.
+static (int[] Nodes, int Level, float Yaw) Band(Heightfield field, IReadOnlyList<LandscapeNode> nodes, LandscapeMesh[] meshes, Vector3 eye)
+{
+    const float Margin = 0.001f;
+    var pairs = (from a in Enumerable.Range(0, nodes.Count)
+                 from b in Enumerable.Range(0, nodes.Count)
+                 where nodes[b].Level == nodes[a].Level + 1 && Moved(field, nodes[a], meshes[a]).Count > 0
+                 let x = Math.Min(nodes[a].High.X, nodes[b].High.X) - Math.Max(nodes[a].Low.X, nodes[b].Low.X)
+                 let z = Math.Min(nodes[a].High.Z, nodes[b].High.Z) - Math.Max(nodes[a].Low.Z, nodes[b].Low.Z)
+                 where (x > Margin && MathF.Abs(z) < Margin) || (z > Margin && MathF.Abs(x) < Margin)
+                 orderby Vector3.Distance((nodes[a].Low + nodes[a].High) * 0.5f, eye)
+                 select (a, b, acrossX: MathF.Abs(x) < Margin)).ToArray();
+    if (pairs.Length == 0) return ([], -1, 0f);
+    var (fine, coarse, acrossX) = pairs[0];
+    var (f, c) = (nodes[fine], nodes[coarse]);
+    var width = f.High.X - f.Low.X;
+    var (fineCenter, coarseCenter) = ((f.Low + f.High) * 0.5f, (c.Low + c.High) * 0.5f);
+    var (lowX, highX, lowZ, highZ) = (0f, 0f, 0f, 0f);
+    if (acrossX)
+    {
+        var (boundary, away) = (fineCenter.X < coarseCenter.X ? f.High.X : f.Low.X, fineCenter.X < coarseCenter.X ? -1f : 1f);
+        (lowX, highX) = away < 0f ? (boundary - 4f * width, boundary) : (boundary, boundary + 4f * width);
+        (lowZ, highZ) = (fineCenter.Z - width, fineCenter.Z + width);
+    }
+    else
+    {
+        var (boundary, away) = (fineCenter.Z < coarseCenter.Z ? f.High.Z : f.Low.Z, fineCenter.Z < coarseCenter.Z ? -1f : 1f);
+        (lowZ, highZ) = away < 0f ? (boundary - 4f * width, boundary) : (boundary, boundary + 4f * width);
+        (lowX, highX) = (fineCenter.X - width, fineCenter.X + width);
+    }
+
+    var inside = Enumerable.Range(0, nodes.Count).Where(t => t == coarse || nodes[t].Level <= f.Level + 1
+        && nodes[t].High.X > lowX + Margin && nodes[t].Low.X < highX - Margin
+        && nodes[t].High.Z > lowZ + Margin && nodes[t].Low.Z < highZ - Margin);
+    return ([.. inside], f.Level, acrossX ? 0f : 0.5f * MathF.PI);
+}
+
+// The corners of a node's mesh the morph moved off the grid's own place, each as the place it
+// would have at full detail and the place the morph put it.
+static List<(Vector3 Own, Vector3 Morphed)> Moved(Heightfield field, LandscapeNode node, LandscapeMesh mesh)
+{
+    var moved = new List<(Vector3, Vector3)>();
+    for (var j = 0; j <= 8; j++)
+    {
+        for (var i = 0; i <= 8; i++)
+        {
+            var (x, z) = (Math.Min(node.FirstColumn + i * node.Step, field.Columns - 1), Math.Min(node.FirstRow + j * node.Step, field.Rows - 1));
+            var place = field.Place(x, z);
+            var at = mesh.Positions[j * 9 + i];
+            if (MathF.Abs(at.X - place.X) > 1e-4f || MathF.Abs(at.Z - place.Y) > 1e-4f) moved.Add((new Vector3(place.X, at.Y, place.Y), at));
+        }
+    }
+
+    return moved;
 }
 
 // A node as a mesh of its grid's corners, each moved by the morph the distance of its own point of
@@ -402,7 +483,7 @@ static (int Width, int Height, byte[] Rgb) Smooth((int Width, int Height, byte[]
 
 // The tiles' triangles drawn by a depth buffer in an orthographic view turned about up by the yaw
 // and tipped down by the pitch, each pixel lit by its corners' normals, on white.
-static (int Width, int Height, byte[] Rgb) Draw(IReadOnlyList<LandscapeMesh> tiles, Func<Vector3, Vector3> tint, Func<Vector3, Vector3?> normalAt, float yaw, float pitch, Vector3 sun, int width, Func<int, Vector3>? tileTint = null, bool edges = false)
+static (int Width, int Height, byte[] Rgb) Draw(IReadOnlyList<LandscapeMesh> tiles, Func<Vector3, Vector3> tint, Func<Vector3, Vector3?> normalAt, float yaw, float pitch, Vector3 sun, int width, Func<int, Vector3>? tileTint = null, bool edges = false, IReadOnlyList<(Vector3 Place, Vector3 Color, bool Ring)>? marks = null)
 {
     var turn = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateRotationX(pitch);
     var corners = tiles.Select(tile => tile.Positions.Select(p => Vector3.Transform(p, turn)).ToArray()).ToArray();
@@ -459,6 +540,25 @@ static (int Width, int Height, byte[] Rgb) Draw(IReadOnlyList<LandscapeMesh> til
                     var at = (y * width + x) * 3;
                     (rgb[at], rgb[at + 1], rgb[at + 2]) = (Byte(lit.X), Byte(lit.Y), Byte(lit.Z));
                 }
+            }
+        }
+    }
+
+    // Marks go over the finished picture, a dot or a ring about three pixels across, drawn at
+    // the turned place of a corner whatever lies over it.
+    foreach (var (place, color, ring) in marks ?? [])
+    {
+        var turned = Vector3.Transform(place, turn);
+        var (cx, cy) = (margin + (turned.X - left) * scale, margin + (top - turned.Y) * scale);
+        var radius = 4f * Samples;
+        for (var y = (int)MathF.Max(0, cy - radius - 2); y <= (int)MathF.Min(height - 1, cy + radius + 2); y++)
+        {
+            for (var x = (int)MathF.Max(0, cx - radius - 2); x <= (int)MathF.Min(width - 1, cx + radius + 2); x++)
+            {
+                var d = MathF.Sqrt((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy));
+                if (ring ? MathF.Abs(d - radius) > 0.8f * Samples : d > radius) continue;
+                var at = (y * width + x) * 3;
+                (rgb[at], rgb[at + 1], rgb[at + 2]) = (Byte(color.X), Byte(color.Y), Byte(color.Z));
             }
         }
     }

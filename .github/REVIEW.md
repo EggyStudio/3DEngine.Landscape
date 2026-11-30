@@ -711,3 +711,22 @@ line for line. The test host's corners come from it, and the selection's hash is
 reading is `2026-11-30-item-6-lod.webp`, the field at three eye heights colored by level from
 above and from the side, and below them every triangle's edges where two levels meet. The tests
 pass, 185.
+
+Item 6's third commit, the tile fitting, in the commit carrying this line. Its tests came first and
+failed for want of the members. Every node of every level has the same grid of corners, so one index
+array serves each level, and `LandscapeLod.Indices` gives it for a set of the field's outer edges
+the node lies on, which `LandscapeLod.Outer` reads from the node's place, a node cut short of a
+power of two at the far edge included. A skirt hangs only along those edges, `Corners` counts the
+vertices the grid and its skirts then need, and the arrays are the ones `LandscapeGeometry.Tile`
+builds for a tile with its skirt all round. `LandscapeLod.Skirt` is the depth to lower them, twice
+the greatest error any node carries and a millimeter, which a test holds to reach below the
+greatest gap two nodes of different levels leave. The bounds and the error a node carries were in
+the first commit. Tests hold the grid alone when no edge is outer, a skirt triangle on an outer edge
+and on no other, nine of the sixteen sets met over the nodes, the refusals by name and the hash
+`822158455524677509` of every set's indices pinned from a Linux read. The bench adds the cost line,
+the levels reckoned at 4,097 points a side in 863 ms, 51.4 ns and 0.96 bytes a point, and the
+selection over ten eyes at 8 pixels of error and a focal length of 935 pixels, 2,950 nodes of 7
+levels a frame in 65.3 microseconds. The reading is `2026-11-30-item-6-lod-band.webp`, a strip
+across a boundary of two levels from above with each corner the morph moved drawn where it is put
+and a ring where it would stand, which shows the corners near the eye on their rings and those at
+the boundary on the coarser grid's. The tests pass, 194.

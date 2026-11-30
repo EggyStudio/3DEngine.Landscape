@@ -1,7 +1,8 @@
 #:project ../Landscape/Landscape.csproj
 #:property PublishAot=false
 // Times a recipe of every step the module has at fields of 513, 1,025, 2,049 and 4,097 points a
-// side, a step at a time, with the bytes each allocates, and then the tiles, the splat map and a
+// side, a step at a time, with the bytes each allocates, and then the tiles, the level of detail's
+// reckoning of its levels, the selection of its nodes at ten eye places, the splat map and a
 // rebuild after the last step changes, the work an engine asks for after a build. It writes a
 // Markdown table to the standard output and a JSON file of the same numbers for the sheet. It uses
 // no GPU, and it is a timing, so it runs under the machine's exclusive lock (NORM.md, N 7.9).
@@ -24,9 +25,14 @@ if (args.Length < 1)
     return 2;
 }
 
+// Eight pixels of error on a screen 1,080 lines high and a vertical view of 60 degrees, whose
+// focal length is 1,080 / (2 * tan 30 degrees) pixels.
+const float ScreenError = 8f;
+const float FocalPixels = 935f;
 int[] sides = args.Length > 1 ? [.. args[1..].Select(int.Parse)] : [513, 1025, 2049, 4097];
 var warming = true;
 var rows = new List<Row>();
+var selections = new List<Selection>();
 Console.WriteLine("| Side | Stage | ms | MB allocated | ns a point | bytes a point |");
 Console.WriteLine("|---:|---|---:|---:|---:|---:|");
 foreach (var side in (int[])[513, .. sides])
@@ -64,6 +70,34 @@ foreach (var side in (int[])[513, .. sides])
 
     var field = builder.Field;
     Measure(side, "tiles", () => { }, () => LandscapeGeometry.Tiles(field), null);
+    var lod = new LandscapeLod(field, ScreenError, FocalPixels);
+    Measure(side, "level of detail, reckoned", () => { }, () => lod = new LandscapeLod(field, ScreenError, FocalPixels), null);
+
+    // Ten eyes about and over the field, a frame's selection at each with no frustum, the most
+    // nodes a frame can ask for. The time of a frame is the fastest of the ten places' means.
+    var eyes = new Random(7);
+    var places = Enumerable.Range(0, 10).Select(_ => new Vector3((eyes.NextSingle() - 0.5f) * side, eyes.NextSingle() * 0.1f * side, (eyes.NextSingle() - 0.5f) * side)).ToArray();
+    var frame = new List<LandscapeNode>();
+    var (nodes, least) = (0, double.MaxValue);
+    for (var time = 0; time < 5; time++)
+    {
+        var clock = Stopwatch.StartNew();
+        nodes = 0;
+        foreach (var place in places)
+        {
+            lod.Select(place, null, frame);
+            nodes += frame.Count;
+        }
+
+        least = Math.Min(least, clock.Elapsed.TotalMilliseconds / places.Length);
+    }
+
+    if (!warming)
+    {
+        Console.WriteLine($"| {side} | selection a frame, ten eyes | {least * 1000:F1} us | {nodes / (double)places.Length:F0} nodes a frame, {lod.Levels} levels | | |");
+        selections.Add(new Selection(side, lod.Levels, nodes / (double)places.Length, least * 1000));
+    }
+
     SplatRule[] rules =
     [
         new("sand", highest: 0.01f * half, heightBlend: 1f),
@@ -78,6 +112,7 @@ foreach (var side in (int[])[513, .. sides])
 }
 
 File.WriteAllText(args[0], JsonSerializer.Serialize(rows, new JsonSerializerOptions { WriteIndented = true }));
+File.WriteAllText(Path.ChangeExtension(args[0], ".selection.json"), JsonSerializer.Serialize(selections, new JsonSerializerOptions { WriteIndented = true }));
 return 0;
 
 // A stage's fastest time of three runs, each after its setup and a collection so one run's garbage
@@ -109,6 +144,8 @@ Row Measure(int side, string stage, Action setup, Action run, Row? less)
     Console.WriteLine($"| {side} | {stage} | {row.Milliseconds:F0} | {bytes / 1e6:F1} | {row.NanosecondsAPoint:F1} | {row.BytesAPoint:F2} |");
     return row;
 }
+
+record Selection(int Side, int Levels, double NodesAFrame, double MicrosecondsAFrame);
 
 record Row(int Side, string Stage, double Milliseconds, long Bytes, double NanosecondsAPoint, double BytesAPoint);
 
