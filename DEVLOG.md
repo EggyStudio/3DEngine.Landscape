@@ -13,6 +13,11 @@ Rough noise and two hills on 129 by 129 points with no stroke and then one strok
 the same curved path, 12 m wide, seen from the side and from above with a line each meter, the
 ground raised 6 m, lowered 6 m, flattened to 6 m and smoothed.
 
+Commits that day
+
+- `040bed5` A stroke is a step of the recipe that raises, lowers, flattens or smooths the ground
+  along a path, written as JSON and rebuilt from the first changed step.
+
 ## 2026-11-25
 
 ![](.github/assets/readings/2026-11-25-readme-erosion.webp)

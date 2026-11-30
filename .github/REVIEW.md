@@ -64,7 +64,36 @@ pointer. One commit an engine, after item 3's first part.
     no input, which stay a host's. Tests hold the three kinds on a flat field, a stroke's JSON, a
     stroke across a tile's edge with the tile's skirt and error after it, the refusals, and the
     pinned hash on the three systems. The reading in the dump shows a field before and after one
-    stroke of each kind in a white sheet. The erosion filter's port under MPL-2.0 is not taken.
+    stroke of each kind in a white sheet. The erosion filter's port under MPL-2.0 is not taken. Done
+    at 040bed5 on 2026-11-30, pushed at 17:49 and green on the three systems before 18:25, 162
+    tests, the reading in the readings folder showing each kind from the side and above.
+
+6. **Continuous level of detail over the field, item 3's next part, in three commits.** Chosen on
+    2026-11-30. The tiles of item 3 take a step each and hang skirts, so a far field is drawn at one
+    step a tile and the step changes in a jump. This part gives a host a selection that changes with
+    distance and with no jump, after the published continuous distance-dependent method. A quadtree
+    over the field has the tiles as its leaves, each level with a range of distance from the eye, a
+    node drawn at its level where the eye lies within its range and split into its four children
+    nearer, and each corner of a node's mesh moved toward its parent's grid over the outer part of
+    the range by a morph that reaches one at the range's end, so a node and its parent meet exactly
+    where the selection changes and no skirt is needed between levels. The first commit is the
+    selection on the CPU, `LandscapeLod` taking the eye, the field, the tile size and the levels'
+    ranges and giving the nodes to draw, each with its level, its bounds, its morph start and end
+    and which of its edges meet a coarser neighbor, with the ranges reckoned from a screen error a
+    host names, a frustum a host passes culling the nodes, and a test host drawing it on the CPU to
+    the same corners as the morph gives. The second commit is the morph as one function in the
+    module, `LandscapeLod.Morph`, from a corner's place in the node, the node's level and the eye's
+    distance to the corner's drawn place, which a host's vertex program copies line for line, the
+    function's text given in the README beside its C# so both read the same, and a reference picture
+    of a field at three distances with the levels colored. The third commit is the fitting of the
+    tiles to it, one index array shared by every node of a level, the tile's skirts kept only at the
+    field's outer edge, the bounds and the error a node carries, and the cost line, nodes selected a
+    frame over a 4,097-point field at ten eye places. Tests hold that a node and its parent give the
+    same corner at the range's end to the bit, that no edge between neighbors of levels one apart
+    opens at any sample, the count of nodes against the screen error, the culling, the refusals, and
+    the pinned hash on the three systems. The reading in the dump is the field at the three
+    distances from above with the levels colored and from the side at the eye, on a white sheet. The
+    module names no engine; the vertex program is the host's, written from the README.
 
 ## Verdicts
 
@@ -651,3 +680,19 @@ the JSON and its refusals, a stroke across a tile's edge with the skirt and the 
 bits at one thread and at eight, and the hash `11682726082175435499` pinned from a Linux read. The
 reading is `2026-11-30-item-5-strokes.webp`, a field before and after one stroke of each kind. The
 tests pass, 162.
+
+Item 6's first commit, the selection on the CPU, in the commit carrying this line. Its tests came
+first and failed for want of the types. `LandscapeLod` takes a field, the screen error a host names
+in pixels and the pixels a meter spans at a meter's distance, so the module takes no tangent, and
+gives the nodes to draw for an eye as a quadtree whose leaves are the tiles and whose levels lay the
+same grid over twice the width, each node with its level, box, error, morph start and end, and the
+`LandscapeEdges` that meet a coarser neighbor. A level's range is the greater of the distance at
+which the next level's error shows as the screen error and the one before it grown by twice a node's
+diagonal, which keeps a neighbor within a level and puts a corner on a shared edge at the coarser
+grid by the distance alone. `LandscapeFrustum` drops the nodes outside a host's planes or its
+view-projection matrix, and the flags come from the structure, so a dropped node still tells its
+neighbors. Tests hold the cover exactly once, the level rule, the flags, a node's corners at its
+range's end the parent's to the bit, no edge open at sixty-five samples at forty-one eyes, the count
+against the screen error, the culling, the refusals and the hash `8534686779075712516` pinned from a
+Linux read. The morph is the test host's in this commit, and `LandscapeLod.Morph` follows in the
+second. The tests pass, 180.

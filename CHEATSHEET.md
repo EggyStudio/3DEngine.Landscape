@@ -265,6 +265,42 @@ Vector3[] Normals { get; init; }                         // The way up out of th
 Vector2[] Uvs { get; init; }                             // Where each corner falls over the whole field, from nothing at its first point to one at its last, X in X and Z in Y
 uint[] Indices { get; init; }                            // Three corners a triangle, two triangles a cell, counter-clockwise seen from above
 
+class LandscapeLod                                       // The squares of a field to draw at each eye place, each at the coarseness its distance allows, chosen by a quadtree whose levels' ranges come from the screen error a host will put up with
+LandscapeLod(Heightfield field, float screenError, float focalPixels, int tileCells = 64, BuildOptions? options = null);  // Reckons the levels of a field and the range of each from a screen error
+int TileCells { get; }                                   // How many cells a tile's side spans, which each level's grid keeps
+int Levels { get; }                                      // How many levels there are, from the tile drawn at every point to the coarsest
+IReadOnlyList<float> Ranges { get; }                     // The distance in meters from the eye to a node's box at which each level gives way to the next, in the order of the levels, the coarsest level's infinite
+IReadOnlyList<LandscapeNode> Select(Vector3 eye, LandscapeFrustum? frustum = null);  // The nodes to draw for an eye, those a frustum leaves in sight if one is given
+void Select(Vector3 eye, LandscapeFrustum? frustum, List<LandscapeNode> into);  // Fills a list with the nodes to draw for an eye, so a frame allocates none
+
+record struct LandscapeNode                              // A square of the field a LandscapeLod selection gives to draw, one grid of tileCells cells a side laid over 2^Level tiles of the field
+LandscapeNode(int Level, int Column, int Row, int FirstColumn, int FirstRow, Vector3 Low, Vector3 High, float Error, float MorphStart, float MorphEnd, LandscapeEdges Coarser);
+int Level { get; init; }                                 // How coarse the node is, from zero for a tile drawn at every point up, each level laying the same grid over twice the width
+int Column { get; init; }                                // The node's column among the nodes of its level, from zero along X
+int Row { get; init; }                                   // The node's row among the nodes of its level, from zero along Z
+int FirstColumn { get; init; }                           // The column of the field's points the node's grid starts at
+int FirstRow { get; init; }                              // The row of the field's points the node's grid starts at
+Vector3 Low { get; init; }                               // The least corner of the box that holds every point of the field the node covers, in the field's axes about its middle, with its height in Y
+Vector3 High { get; init; }                              // The greatest corner of that box
+float Error { get; init; }                               // The most in meters the node's grid at its own level stands off the field's points it covers
+float MorphStart { get; init; }                          // The distance from the eye in meters at which a corner of the node begins to move toward the coarser level's grid, infinite for a node of the coarsest level, which never moves
+float MorphEnd { get; init; }                            // The distance in meters at which a corner has reached the coarser level's grid, the end of the level's range, infinite for a node of the coarsest level
+LandscapeEdges Coarser { get; init; }                    // The edges whose neighbor across them is drawn a level coarser, along which a corner that moves to the coarser grid is the neighbor's own
+int Step { get; }                                        // How many of the field's points a cell of the node's grid spans
+
+enum LandscapeEdges                                      // Which of a node's four edges a selection of LandscapeLod names
+None = 0,                                                // No edge
+LeastX = 1,                                              // The edge at the node's least X, along Z
+GreatestX = 2,                                           // The edge at the node's greatest X, along Z
+LeastZ = 4,                                              // The edge at the node's least Z, along X
+GreatestZ = 8,                                           // The edge at the node's greatest Z, along X
+
+class LandscapeFrustum                                   // The planes of a view a host passes to LandscapeLod, which leaves out the nodes whose boxes lie wholly outside any one of them
+LandscapeFrustum(IReadOnlyList<Plane> planes);           // A frustum of planes whose normals point toward the inside
+IReadOnlyList<Plane> Planes { get; }                     // The planes, their normals toward the inside
+LandscapeFrustum FromViewProjection(Matrix4x4 viewProjection, bool depthZeroToOne = true);  // The six planes of the view a view-projection matrix gives
+bool Intersects(Vector3 low, Vector3 high);              // Whether a box lies at least partly inside every plane
+
 record BuildOptions                                      // How a build runs, the threads it may use and where it reports its progress
 BuildOptions(int threads = 1, IProgress<BuildProgress>? progress = null);  // Options of a count of threads and a progress
 int Threads { get; }                                     // How many threads a build may use
