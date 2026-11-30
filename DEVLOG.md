@@ -13,8 +13,16 @@ Rough noise and two hills on 129 by 129 points with no stroke and then one strok
 the same curved path, 12 m wide, seen from the side and from above with a line each meter, the
 ground raised 6 m, lowered 6 m, flattened to 6 m and smoothed.
 
+![](.github/assets/readings/2026-11-30-item-6-lod.webp)
+Noise and a cone on 257 by 257 points, the nodes the level of detail selects for an eye over the
+near corner at 6 m, 50 m and 120 m, colored by level from above and from the side, and below them
+every triangle's edges where two levels meet, the finer one's corners moved toward the coarser one's
+grid.
+
 Commits that day
 
+- `995a63b` The level of detail is chosen on the CPU as a quadtree of nodes, each with its morph
+  span and the sides that meet a coarser neighbor.
 - `040bed5` A stroke is a step of the recipe that raises, lowers, flattens or smooths the ground
   along a path, written as JSON and rebuilt from the first changed step.
 

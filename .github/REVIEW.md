@@ -696,3 +696,18 @@ range's end the parent's to the bit, no edge open at sixty-five samples at forty
 against the screen error, the culling, the refusals and the hash `8534686779075712516` pinned from a
 Linux read. The morph is the test host's in this commit, and `LandscapeLod.Morph` follows in the
 second. The tests pass, 180.
+
+Item 6's second commit, the morph, in the commit carrying this line. Its tests came first and
+failed for want of the function. `LandscapeLod.Morph` is one static function of a place along one
+axis in the field's grid, the node's level and the distance, the node's morph start and its end,
+which a host calls for the column and again for the row with the one distance and reads the height
+at by interpolating between the four points about the two. An odd corner of the node's grid moves
+to the even one before it by the step times the share of the range the distance has covered, so an
+even corner never moves, a corner at the range's end is the parent's to the bit, and the coarsest
+level, whose range is infinite, never moves. The distance is read as that of the corner's own point
+of the field before it moves, since the moved place depends on it. The function's five lines stand
+in the README in C# and in Slang beside each other, and a test holds the C# to the library's text
+line for line. The test host's corners come from it, and the selection's hash is the same. The
+reading is `2026-11-30-item-6-lod.webp`, the field at three eye heights colored by level from
+above and from the side, and below them every triangle's edges where two levels meet. The tests
+pass, 185.

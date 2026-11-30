@@ -167,8 +167,7 @@ public class LodTests
         var (x, z) = (Math.Min(node.FirstColumn + i * node.Step, field.Columns - 1), Math.Min(node.FirstRow + j * node.Step, field.Rows - 1));
         var own = new Vector3(field.Place(x, z).X, field[x, z], field.Place(x, z).Y);
         var d = distance ?? Vector3.Distance(own, eye);
-        var amount = float.IsFinite(node.MorphEnd) ? Math.Clamp((d - node.MorphStart) / (node.MorphEnd - node.MorphStart), 0f, 1f) : 0f;
-        var (mx, mz) = (x - x % (2 * node.Step) * amount, z - z % (2 * node.Step) * amount);
+        var (mx, mz) = (LandscapeLod.Morph(x, node.Level, d, node.MorphStart, node.MorphEnd), LandscapeLod.Morph(z, node.Level, d, node.MorphStart, node.MorphEnd));
         var (column, row) = ((int)MathF.Floor(mx), (int)MathF.Floor(mz));
         var (across, along) = (mx - column, mz - row);
         var (column2, row2) = (Math.Min(column + 1, field.Columns - 1), Math.Min(row + 1, field.Rows - 1));
@@ -530,6 +529,86 @@ public class LodTests
 
         foreach (var range in lod.Ranges) Add((uint)BitConverter.SingleToInt32Bits(range));
         Assert.Equal(PinnedSelection, hash);
+    }
+
+    [Fact]
+    public void The_Morph_Leaves_Even_Corners_And_Takes_Odd_Ones_To_The_Even_Before_Them_By_The_Distance()
+    {
+        // Level 2 has a step of 4, so places 8 and 12 are even and 4 and 20 odd.
+        float At(float place, float distance) => LandscapeLod.Morph(place, 2, distance, 100f, 200f);
+        foreach (var distance in new[] { -5f, 0f, 100f, 150f, 200f, 1e9f })
+        {
+            Assert.Equal(8f, At(8f, distance));
+            Assert.Equal(16f, At(16f, distance));
+            Assert.Equal(0f, At(0f, distance));
+        }
+
+        Assert.Equal(4f, At(4f, -5f));
+        Assert.Equal(4f, At(4f, 100f));
+        Assert.Equal(2f, At(4f, 150f));
+        Assert.Equal(18f, At(20f, 150f));
+        Assert.Equal(0f, At(4f, 200f));
+        Assert.Equal(16f, At(20f, 1e9f));
+
+        // A corner moves toward the even one before it, never past it and never back.
+        var last = 4f;
+        for (var distance = 100f; distance <= 200f; distance += 5f)
+        {
+            var moved = At(4f, distance);
+            Assert.InRange(moved, 0f, last);
+            last = moved;
+        }
+    }
+
+    [Fact]
+    public void The_Morph_Of_The_Coarsest_Level_Never_Moves_A_Corner()
+    {
+        var inf = float.PositiveInfinity;
+        foreach (var distance in new[] { 0f, 1e6f, inf })
+            Assert.Equal(5f, LandscapeLod.Morph(5f, 0, distance, inf, inf));
+    }
+
+    [Fact]
+    public void The_Morph_Refuses_What_It_Cannot_Move()
+    {
+        var nan = float.NaN;
+        Assert.Throws<ArgumentOutOfRangeException>(() => LandscapeLod.Morph(0f, -1, 0f, 1f, 2f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LandscapeLod.Morph(0f, 31, 0f, 1f, 2f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LandscapeLod.Morph(nan, 1, 0f, 1f, 2f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LandscapeLod.Morph(0f, 1, nan, 1f, 2f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LandscapeLod.Morph(0f, 1, 0f, nan, 2f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LandscapeLod.Morph(0f, 1, 0f, 1f, nan));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LandscapeLod.Morph(0f, 1, 0f, 3f, 2f));
+    }
+
+    [Fact]
+    public void The_Morph_Of_A_Selected_Node_Starts_On_Its_Own_Grid_And_Ends_On_Its_Parents()
+    {
+        var lod = Lod();
+        foreach (var eye in Eyes().Take(10))
+        {
+            foreach (var node in lod.Select(eye).Where(n => n.Level < lod.Levels - 1))
+            {
+                for (var i = 0; i <= Cells; i++)
+                {
+                    var place = node.FirstColumn + i * node.Step;
+                    Assert.Equal(place, LandscapeLod.Morph(place, node.Level, node.MorphStart, node.MorphStart, node.MorphEnd));
+                    Assert.Equal(place - i % 2 * node.Step, LandscapeLod.Morph(place, node.Level, node.MorphEnd, node.MorphStart, node.MorphEnd));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_Readme_Gives_The_Morphs_Text_Line_For_Line_As_The_Library_Has_It()
+    {
+        var source = File.ReadAllLines(Path.Combine(Fields.Root(), "Landscape", "LandscapeLod.cs"));
+        var from = Array.FindIndex(source, line => line.Contains("float step = 1 << level;", StringComparison.Ordinal));
+        var to = Array.FindIndex(source, from, line => line.Contains("return place - odd", StringComparison.Ordinal));
+        Assert.True(from > 0 && to > from);
+        var text = string.Join("\n", source[from..(to + 1)].Select(line => line.Trim()));
+        var readme = File.ReadAllText(Path.Combine(Fields.Root(), "README.md")).Replace("\r\n", "\n");
+        Assert.Contains("```csharp\n" + text + "\n```", readme, StringComparison.Ordinal);
     }
 
     // The hash of the selection of ten eyes and the ranges, read on Linux at the commit that wrote

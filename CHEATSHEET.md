@@ -270,6 +270,7 @@ LandscapeLod(Heightfield field, float screenError, float focalPixels, int tileCe
 int TileCells { get; }                                   // How many cells a tile's side spans, which each level's grid keeps
 int Levels { get; }                                      // How many levels there are, from the tile drawn at every point to the coarsest
 IReadOnlyList<float> Ranges { get; }                     // The distance in meters from the eye to a node's box at which each level gives way to the next, in the order of the levels, the coarsest level's infinite
+float Morph(float place, int level, float distance, float start, float end);  // Where a corner of a node is drawn along one axis, the place of its point in the field's grid moved toward the grid of the level above by how far the corner lies from the eye
 IReadOnlyList<LandscapeNode> Select(Vector3 eye, LandscapeFrustum? frustum = null);  // The nodes to draw for an eye, those a frustum leaves in sight if one is given
 void Select(Vector3 eye, LandscapeFrustum? frustum, List<LandscapeNode> into);  // Fills a list with the nodes to draw for an eye, so a frame allocates none
 

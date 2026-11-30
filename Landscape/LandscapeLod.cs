@@ -119,6 +119,62 @@ public sealed class LandscapeLod
     public IReadOnlyList<float> Ranges => _ranges;
 
     /// <summary>
+    /// Where a corner of a node is drawn along one axis, the place of its point in the field's grid
+    /// moved toward the grid of the level above by how far the corner lies from the eye.
+    /// </summary>
+    /// <param name="place">
+    /// The corner's column or its row in the field, a whole number a multiple of the node's
+    /// <see cref="LandscapeNode.Step"/> from the node's first.
+    /// </param>
+    /// <param name="level">The node's level, from zero for a tile.</param>
+    /// <param name="distance">
+    /// How far in meters the eye lies from the corner's own point of the field, at its height,
+    /// before the corner is moved.
+    /// </param>
+    /// <param name="start">The node's <see cref="LandscapeNode.MorphStart"/>.</param>
+    /// <param name="end">The node's <see cref="LandscapeNode.MorphEnd"/>.</param>
+    /// <returns>
+    /// The column or the row to draw the corner at, a fraction of a point where it is partway. A
+    /// host calls it for the column and for the row with the one distance, and reads the height
+    /// from the field by interpolating between the four points about the two.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The level is not from zero to thirty, a number is not a number, or the start lies past the
+    /// end.
+    /// </exception>
+    /// <remarks>
+    /// <para>
+    /// A corner at an odd place of the node's grid moves toward the even one before it along an
+    /// axis, none of the way up to the start and all of it at the end, so a node's corners at the
+    /// end of its range are the corners of its parent's grid exactly, and the node and its parent
+    /// meet without a gap where the selection passes from one to the other. A corner at an even
+    /// place stays where it is. The distance is that of the corner's own point and not of the place
+    /// it moves to, so the two nodes that share a corner agree on how far it has moved. A node of
+    /// the coarsest level has no end, and its corners never move.
+    /// </para>
+    /// <para>
+    /// A host reads the field's height at the place by interpolating in the grid's own axes, linear
+    /// along each, so the corner stays on the surface between the points it leaves. The module
+    /// reads no height here, so the function is the one a vertex program copies line for line from
+    /// the README, where its text stands beside this one's.
+    /// </para>
+    /// </remarks>
+    public static float Morph(float place, int level, float distance, float start, float end)
+    {
+        if (level is < 0 or > 30) throw new ArgumentOutOfRangeException(nameof(level), level, "A level is from zero to thirty.");
+        if (float.IsNaN(place) || float.IsNaN(distance) || float.IsNaN(start) || float.IsNaN(end))
+            throw new ArgumentOutOfRangeException(nameof(distance), "A place, a distance and a range are numbers.");
+        if (start > end) throw new ArgumentOutOfRangeException(nameof(start), start, "A morph starts before it ends.");
+
+        // The lines to the return are the text the README gives, kept the same by a test.
+        float step = 1 << level;
+        float amount = end > start ? Math.Clamp((distance - start) / (end - start), 0f, 1f) : 0f;
+        float cell = MathF.Floor(place / step);
+        float odd = cell - 2f * MathF.Floor(cell * 0.5f);
+        return place - odd * (step * amount);
+    }
+
+    /// <summary>
     /// The nodes to draw for an eye, those a frustum leaves in sight if one is given.
     /// </summary>
     /// <param name="eye">

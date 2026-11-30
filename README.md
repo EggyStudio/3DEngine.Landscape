@@ -40,7 +40,7 @@ pictures of a reading, with no window and no GPU. `--no-cache` builds the librar
 file-based program's cached build does not follow a change to a project it references:
 
 ```bash
-dotnet run --no-cache build/reading.cs -- <folder> <stamps|erosion-before|erosion-after|droplets-before|droplets-after|splat|placement|picture|distance|distance-bare|far-fine|far-corners|far-mapped|holes|masked>
+dotnet run --no-cache build/reading.cs -- <folder> <stamps|erosion-before|erosion-after|droplets-before|droplets-after|splat|placement|picture|distance|distance-bare|far-fine|far-corners|far-mapped|holes|masked|lod>
 ```
 
 `build/bench.cs` builds a recipe of every step at 513, 1,025, 2,049 and 4,097 points a side and
@@ -144,6 +144,39 @@ if (change.Changed is { } area)
     engine.CollisionHeights(field.Columns, field.Rows, field.Spacing, field.Heights);
 }
 ```
+
+### Morphing a corner of the level of detail
+
+A host that draws `LandscapeLod`'s nodes gives its vertex program each node's level, its first
+column and row, its step and its morph start and end, and each vertex its place in the node's grid.
+The corner's column and row in the field are the node's first plus the place times the step. The
+vertex program reckons the distance from the eye to the corner's own point of the field, at the
+height the field has there, and not to the place the corner moves to, so that the two nodes sharing
+a corner agree on how far it has moved. It reads the height by interpolating the field's heights
+between the four points about the moved place, linear along each axis, and takes the position as
+the place times the spacing from the field's middle. A node at its range's end has the corners of
+its parent's grid to the bit, so a node and its parent meet with no gap and no skirt between
+levels. The module gives the function as `LandscapeLod.Morph`, called for the column and again for
+the row with the one distance, and the text below is the same line for line in C# and in Slang,
+where `place` may as well be a `float2`.
+
+```csharp
+float step = 1 << level;
+float amount = end > start ? Math.Clamp((distance - start) / (end - start), 0f, 1f) : 0f;
+float cell = MathF.Floor(place / step);
+float odd = cell - 2f * MathF.Floor(cell * 0.5f);
+return place - odd * (step * amount);
+```
+
+```slang
+float step = exp2(float(level));
+float amount = end > start ? saturate((distance - start) / (end - start)) : 0.0;
+float cell = floor(place / step);
+float odd = cell - 2.0 * floor(cell * 0.5);
+return place - odd * (step * amount);
+```
+
+A node of the coarsest level has an infinite start and end, so its amount is nothing.
 
 ## Building and testing
 

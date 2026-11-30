@@ -15,7 +15,9 @@
 // corner of least X and Z, the top left seen from above, and <recipe>-contours.png, a line each
 // meter of height from above on white, every fifth darker, which shows the shape a single light
 // hides where it falls along a slope. The two drawings are made at three samples a pixel each way
-// and averaged, so their edges are smooth.
+// and averaged, so their edges are smooth. The lod recipe writes lod-<n>-above.png,
+// lod-<n>-side.png and lod-<n>-detail.png instead, for an eye over the near corner at three
+// heights.
 using System.IO.Compression;
 using System.Numerics;
 using Landscape;
@@ -56,6 +58,7 @@ var recipes = new Dictionary<string, Recipe>
     // Rough noise masked by a ramp of weights rising across the field, the noise whole at one
     // side and nothing at the other.
     ["masked"] = new(129, 129, 1f, [new Masked(new Noise(5, 24f, 5, 6f), "ramp", Vector2.Zero, new(128f, 128f))]),
+    ["lod"] = Distance(),
     ["far-fine"] = Distance(),
     ["far-corners"] = Distance(),
     ["far-mapped"] = Distance(),
@@ -97,6 +100,7 @@ if (args.Length != 2 || !recipes.TryGetValue(args[1], out var recipe))
 
 Directory.CreateDirectory(args[0]);
 var field = recipe.Build(new DrawnPictures());
+if (args[1] == "lod") return Lod(field, args[0]);
 var tiles = args[1] switch
 {
     "distance" or "distance-bare" => Distant(field, skirted: args[1] == "distance"),
@@ -210,6 +214,89 @@ static int StepAt(Heightfield field, Vector3 corner)
     return StepOf(column, row);
 }
 
+// The lod recipe, the field's selected nodes for an eye over the near corner at three heights, each
+// node a mesh of its own corners moved by LandscapeLod.Morph and colored by its level. It writes
+// lod-<n>-above.png and lod-<n>-side.png for n from 1 to 3, and a line to the console of how
+// many nodes of each level the eye selected.
+static int Lod(Heightfield field, string folder)
+{
+    var lod = new LandscapeLod(field, screenError: 4f, focalPixels: 500f, tileCells: 8);
+    Vector3[] levelColors = [new(0.62f, 0.55f, 0.42f), new(0.42f, 0.52f, 0.62f), new(0.62f, 0.42f, 0.42f), new(0.50f, 0.60f, 0.40f)];
+    var sun = Vector3.Normalize(new Vector3(-0.6f, 0.55f, -0.6f));
+    var heights = new[] { 6f, 50f, 120f };
+    for (var n = 0; n < heights.Length; n++)
+    {
+        var eye = new Vector3(-100f, field.Height(new Vector2(-100f, 100f)) + heights[n], 100f);
+        var nodes = lod.Select(eye);
+        var meshes = nodes.Select(node => MorphedTile(field, node, eye)).ToArray();
+        Console.WriteLine($"eye {n + 1} at height {heights[n]} m: " + string.Join(", ", nodes.GroupBy(node => node.Level).OrderBy(g => g.Key).Select(g => $"level {g.Key} x{g.Count()}")));
+        Vector3? NoMap(Vector3 place) => null;
+        foreach (var (view, yaw, pitch, wide) in new[] { ("above", 0f, 90f, 440), ("side", 45f, 25f, 720) })
+        {
+            var path = Path.Combine(folder, $"lod-{n + 1}-{view}.png");
+            WritePng(path, Smooth(Draw(meshes, place => levelColors[0], NoMap, yaw * MathF.PI / 180f, pitch * MathF.PI / 180f, sun, wide * Samples, t => levelColors[Math.Min(nodes[t].Level, 3)]), Samples));
+            Console.WriteLine(path);
+        }
+
+        // The detail, the nearest pair of neighbors a level apart with the nodes about them, drawn
+        // with every triangle's edges, which shows the corners of the finer one on their way to the
+        // coarser one's grid.
+        var pair = (from a in nodes from b in nodes
+                    where b.Level == a.Level + 1 && a.Low.X <= b.High.X && b.Low.X <= a.High.X && a.Low.Z <= b.High.Z && b.Low.Z <= a.High.Z
+                    orderby Vector3.Distance((a.Low + a.High) * 0.5f, eye)
+                    select (a, b)).FirstOrDefault();
+        if (pair.a.Step == 1 && pair.b.Step == 1) continue;
+        var half = (pair.b.High.X - pair.b.Low.X) * 0.75f;
+        var middle = new Vector2((pair.a.Low.X + pair.a.High.X + pair.b.Low.X + pair.b.High.X) * 0.25f, (pair.a.Low.Z + pair.a.High.Z + pair.b.Low.Z + pair.b.High.Z) * 0.25f);
+        var near = Enumerable.Range(0, nodes.Count).Where(t => nodes[t].Low.X <= middle.X + half && nodes[t].High.X >= middle.X - half && nodes[t].Low.Z <= middle.Y + half && nodes[t].High.Z >= middle.Y - half).ToArray();
+        var detail = Path.Combine(folder, $"lod-{n + 1}-detail.png");
+        WritePng(detail, Smooth(Draw(near.Select(t => meshes[t]).ToArray(), place => levelColors[0], NoMap, 0f, 90f * MathF.PI / 180f, sun, 520 * Samples, k => levelColors[Math.Min(nodes[near[k]].Level, 3)], edges: true), Samples));
+        Console.WriteLine(detail);
+    }
+
+    return 0;
+}
+
+// A node as a mesh of its grid's corners, each moved by the morph the distance of its own point of
+// the field to the eye gives, and lifted to the field's height there by linear interpolation along
+// each axis, the host's side of the function the README gives.
+static LandscapeMesh MorphedTile(Heightfield field, LandscapeNode node, Vector3 eye)
+{
+    const int Cells = 8;
+    var positions = new Vector3[(Cells + 1) * (Cells + 1)];
+    var normals = new Vector3[positions.Length];
+    for (var j = 0; j <= Cells; j++)
+    {
+        for (var i = 0; i <= Cells; i++)
+        {
+            var (x, z) = (Math.Min(node.FirstColumn + i * node.Step, field.Columns - 1), Math.Min(node.FirstRow + j * node.Step, field.Rows - 1));
+            var own = new Vector3(field.Place(x, z).X, field[x, z], field.Place(x, z).Y);
+            var distance = Vector3.Distance(own, eye);
+            var (mx, mz) = (LandscapeLod.Morph(x, node.Level, distance, node.MorphStart, node.MorphEnd), LandscapeLod.Morph(z, node.Level, distance, node.MorphStart, node.MorphEnd));
+            var (column, row) = ((int)MathF.Floor(mx), (int)MathF.Floor(mz));
+            var (across, along) = (mx - column, mz - row);
+            var (column2, row2) = (Math.Min(column + 1, field.Columns - 1), Math.Min(row + 1, field.Rows - 1));
+            var near = field[column, row] + (field[column2, row] - field[column, row]) * across;
+            var far = field[column, row2] + (field[column2, row2] - field[column, row2]) * across;
+            var at = j * (Cells + 1) + i;
+            positions[at] = new Vector3((mx - (field.Columns - 1) * 0.5f) * field.Spacing, near + (far - near) * along, (mz - (field.Rows - 1) * 0.5f) * field.Spacing);
+            normals[at] = field.Normal(new Vector2(positions[at].X, positions[at].Z));
+        }
+    }
+
+    var indices = new List<uint>();
+    for (var j = 0; j < Cells; j++)
+    {
+        for (var i = 0; i < Cells; i++)
+        {
+            var a = (uint)(j * (Cells + 1) + i);
+            indices.AddRange([a, a + 1, a + Cells + 1, a + 1, a + Cells + 2, a + Cells + 1]);
+        }
+    }
+
+    return new LandscapeMesh(node.Column, node.Row, positions, normals, new Vector2[positions.Length], indices.ToArray());
+}
+
 static Recipe Distance() => new(257, 257, 1f, [new Noise(4, 40f, 6, 6f), new Stamp(StampShape.Cone, new(-20f, 10f), 50f, 30f)]);
 
 static Recipe Splat() => new(129, 129, 1f,
@@ -315,7 +402,7 @@ static (int Width, int Height, byte[] Rgb) Smooth((int Width, int Height, byte[]
 
 // The tiles' triangles drawn by a depth buffer in an orthographic view turned about up by the yaw
 // and tipped down by the pitch, each pixel lit by its corners' normals, on white.
-static (int Width, int Height, byte[] Rgb) Draw(IReadOnlyList<LandscapeMesh> tiles, Func<Vector3, Vector3> tint, Func<Vector3, Vector3?> normalAt, float yaw, float pitch, Vector3 sun, int width)
+static (int Width, int Height, byte[] Rgb) Draw(IReadOnlyList<LandscapeMesh> tiles, Func<Vector3, Vector3> tint, Func<Vector3, Vector3?> normalAt, float yaw, float pitch, Vector3 sun, int width, Func<int, Vector3>? tileTint = null, bool edges = false)
 {
     var turn = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateRotationX(pitch);
     var corners = tiles.Select(tile => tile.Positions.Select(p => Vector3.Transform(p, turn)).ToArray()).ToArray();
@@ -334,7 +421,7 @@ static (int Width, int Height, byte[] Rgb) Draw(IReadOnlyList<LandscapeMesh> til
     {
         var (tile, turned) = (tiles[t], corners[t]);
         var screen = turned.Select(p => new Vector3(margin + (p.X - left) * scale, margin + (top - p.Y) * scale, p.Z)).ToArray();
-        var tints = tile.Positions.Select(tint).ToArray();
+        var tints = tile.Positions.Select(p => tileTint is null ? tint(p) : tileTint(t)).ToArray();
         for (var i = 0; i < tile.Indices.Length; i += 3)
         {
             var (a, b, c) = (tile.Indices[i], tile.Indices[i + 1], tile.Indices[i + 2]);
@@ -359,6 +446,16 @@ static (int Width, int Height, byte[] Rgb) Draw(IReadOnlyList<LandscapeMesh> til
                         ?? Vector3.Normalize(wa * tile.Normals[a] + wb * tile.Normals[b] + wc * tile.Normals[c]);
                     var ground = wa * tints[a] + wb * tints[b] + wc * tints[c];
                     var lit = ground * (0.3f + 0.7f * MathF.Max(0f, Vector3.Dot(normal, sun)));
+                    // A drawing with edges shows its triangles' edges a pixel thick, so that how
+                    // many corners a level keeps, and where they moved, can be counted.
+                    if (edges)
+                    {
+                        var nearest = MathF.Min(wa * area / MathF.Sqrt((pc.X - pb.X) * (pc.X - pb.X) + (pc.Y - pb.Y) * (pc.Y - pb.Y)),
+                            MathF.Min(wb * area / MathF.Sqrt((pa.X - pc.X) * (pa.X - pc.X) + (pa.Y - pc.Y) * (pa.Y - pc.Y)),
+                                wc * area / MathF.Sqrt((pb.X - pa.X) * (pb.X - pa.X) + (pb.Y - pa.Y) * (pb.Y - pa.Y))));
+                        if (MathF.Abs(nearest) < 0.75f) lit *= 0.45f;
+                    }
+
                     var at = (y * width + x) * 3;
                     (rgb[at], rgb[at + 1], rgb[at + 2]) = (Byte(lit.X), Byte(lit.Y), Byte(lit.Z));
                 }
