@@ -96,6 +96,16 @@ var recipes = new Dictionary<string, Recipe>
     ["beds-before"] = Beds(river: false, road: false),
     ["beds-river"] = Beds(river: true, road: false),
     ["beds-road"] = Beds(river: false, road: true),
+    // Noise, a dome over the field's middle, a smoothing and a thermal erosion on 257 by 257
+    // points, built whole and as sixteen tiles of 64 cells that share their border rows.
+    ["tiles"] = new(257, 257, 1f,
+    [
+        new Noise(4, 40f, 6, 6f),
+        new Stamp(StampShape.Dome, new(0f, 0f), 70f, 14f),
+        new Stamp(StampShape.Crater, new(50f, -40f), 30f, 6f),
+        new Smoothing(2),
+        new ThermalErosion(0.5f, 3),
+    ]),
 };
 
 // The splat recipe's materials as the tests give them, sand, grass, rock and snow, and a color
@@ -148,6 +158,7 @@ else
 }
 
 if (args[1] == "lod") return Lod(field, args[0]);
+if (args[1] == "tiles") return Tiles(field, recipe, args[0]);
 var tiles = args[1] switch
 {
     "distance" or "distance-bare" => Distant(field, skirted: args[1] == "distance"),
@@ -285,6 +296,73 @@ var contours = Path.Combine(args[0], $"{args[1]}-contours.png");
 WritePng(contours, Contours(field, 440, 1f));
 Console.WriteLine(contours);
 return 0;
+
+// The tiles recipe, the field built whole and again as sixteen tiles of 64 cells, which a host
+// would build one at a time as it needs them. It writes tiles-whole-contours.png, tiles-seams.png,
+// the field put together from the tiles with a red line along each seam, and tiles-close.png, 48
+// meters about the field's middle where four tiles meet, with the lines the heights make carried
+// across the seams, and prints how many of the compared points differ in a bit.
+static int Tiles(Heightfield whole, Recipe recipe, string folder)
+{
+    const int cells = 64;
+    var pictures = new DrawnPictures();
+    var joined = new Heightfield(whole.Columns, whole.Rows, whole.Spacing);
+    var (compared, differing) = (0, 0);
+    for (var row = 0; row < (whole.Rows - 1) / cells; row++)
+    {
+        for (var column = 0; column < (whole.Columns - 1) / cells; column++)
+        {
+            var tile = recipe.BuildTile(column, row, cells, pictures);
+            for (var y = 0; y < tile.Field.Rows; y++)
+            {
+                for (var x = 0; x < tile.Field.Columns; x++)
+                {
+                    var at = (tile.FirstRow + y) * whole.Columns + tile.FirstColumn + x;
+                    compared++;
+                    if (BitConverter.SingleToInt32Bits(tile.Field.Heights[y * tile.Field.Columns + x]) != BitConverter.SingleToInt32Bits(whole.Heights[at])) differing++;
+                    joined.Heights[at] = tile.Field.Heights[y * tile.Field.Columns + x];
+                }
+            }
+        }
+    }
+
+    Console.WriteLine($"{compared} points compared, {differing} differ");
+    var wholePath = Path.Combine(folder, "tiles-whole-contours.png");
+    WritePng(wholePath, Contours(whole, 440, 1f));
+    Console.WriteLine(wholePath);
+
+    var seams = Contours(joined, 440, 1f);
+    for (var seam = 1; seam < (whole.Columns - 1) / cells; seam++) Line(seams, seam * cells / (whole.Columns - 1f));
+    var seamsPath = Path.Combine(folder, "tiles-seams.png");
+    WritePng(seamsPath, seams);
+    Console.WriteLine(seamsPath);
+
+    const int span = 48;
+    var close = new Heightfield(span + 1, span + 1, whole.Spacing);
+    var origin = (whole.Columns - 1 - span) / 2;
+    for (var y = 0; y <= span; y++) Array.Copy(joined.Heights, (origin + y) * whole.Columns + origin, close.Heights, y * close.Columns, close.Columns);
+    var zoomed = Contours(close, 440, 0.25f);
+    Line(zoomed, 0.5f);
+    var closePath = Path.Combine(folder, "tiles-close.png");
+    WritePng(closePath, zoomed);
+    Console.WriteLine(closePath);
+    return 0;
+}
+
+// A red line across a picture along each axis at a share of its width and height, where the
+// tiles of a field meet.
+static void Line((int Width, int Height, byte[] Rgb) picture, float share)
+{
+    var (x, y) = ((int)MathF.Round(share * (picture.Width - 1)), (int)MathF.Round(share * (picture.Height - 1)));
+    for (var i = 0; i < picture.Width; i++) Paint(picture, i, y);
+    for (var i = 0; i < picture.Height; i++) Paint(picture, x, i);
+}
+
+static void Paint((int Width, int Height, byte[] Rgb) picture, int x, int y)
+{
+    var at = (y * picture.Width + x) * 3;
+    (picture.Rgb[at], picture.Rgb[at + 1], picture.Rgb[at + 2]) = (210, 40, 40);
+}
 
 // The distance recipe's tiles, each at the step its distance from the near corner gives, every
 // skirt hung for the coarsest of them, or none for the bare recipe that shows the cracks.

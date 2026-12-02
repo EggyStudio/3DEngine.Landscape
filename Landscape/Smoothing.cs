@@ -25,6 +25,9 @@ public sealed record Smoothing : LandscapeStep
         init => field = value is >= 1 and <= 256 ? value : throw new ArgumentOutOfRangeException(nameof(Passes), value, "Smoothing takes from one to 256 passes.");
     }
 
+    // A pass reads a point beside each point along X and then one beside each along Z.
+    internal override int? Reach => Passes;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var (columns, rows, heights) = (field.Columns, field.Rows, field.Heights);

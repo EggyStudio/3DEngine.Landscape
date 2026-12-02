@@ -34,7 +34,27 @@ public sealed class Heightfield
         Rows = rows;
         Spacing = spacing;
         Heights = new float[columns * rows];
+        (WholeColumns, WholeRows) = (columns, rows);
     }
+
+    // A window of a larger field of the same spacing, which a recipe builds a tile of the world
+    // in. Its first point lies at a column and row of the whole and the points' places are the
+    // whole's, so a step that places by them reaches the bits the whole field's step does.
+    internal Heightfield(int columns, int rows, float spacing, int firstColumn, int firstRow, int wholeColumns, int wholeRows)
+        : this(columns, rows, spacing)
+    {
+        (FirstColumn, FirstRow, WholeColumns, WholeRows) = (firstColumn, firstRow, wholeColumns, wholeRows);
+    }
+
+    // Where the field's first point lies in the whole field it is a window of, and the whole's
+    // size, which are nothing and the field's own for a field that is no window.
+    internal int FirstColumn { get; }
+
+    internal int FirstRow { get; }
+
+    internal int WholeColumns { get; }
+
+    internal int WholeRows { get; }
 
     /// <summary>How many points a row has along X.</summary>
     public int Columns { get; }
@@ -94,7 +114,7 @@ public sealed class Heightfield
     /// <param name="column">The point's column, from zero along X.</param>
     /// <param name="row">The point's row, from zero along Z.</param>
     public Vector2 Place(int column, int row) =>
-        new((column - (Columns - 1) * 0.5f) * Spacing, (row - (Rows - 1) * 0.5f) * Spacing);
+        new((FirstColumn + column - (WholeColumns - 1) * 0.5f) * Spacing, (FirstRow + row - (WholeRows - 1) * 0.5f) * Spacing);
 
     /// <summary>
     /// The height in meters anywhere over the field, between its points bilinear and past its edge
@@ -335,7 +355,7 @@ public sealed class Heightfield
     /// <summary>A field of the same size holding the same heights, apart from this one.</summary>
     public Heightfield Copy()
     {
-        var copy = new Heightfield(Columns, Rows, Spacing);
+        var copy = new Heightfield(Columns, Rows, Spacing, FirstColumn, FirstRow, WholeColumns, WholeRows);
         Heights.CopyTo(copy.Heights, 0);
         copy.Holes = Holes is null ? null : [.. Holes];
         return copy;

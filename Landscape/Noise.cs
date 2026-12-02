@@ -83,6 +83,10 @@ public sealed record Noise : LandscapeStep
     /// <param name="place">The place across the ground, X in X and Z in Y, in meters.</param>
     public float At(System.Numerics.Vector2 place) => Sampler().At(place.X, place.Y);
 
+    // How many points away a point's height can reach in the step, which none does here, the
+    // step changing each point from itself and its place alone.
+    internal override int? Reach => 0;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var sampler = Sampler();

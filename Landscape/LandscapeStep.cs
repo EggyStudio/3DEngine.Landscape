@@ -33,6 +33,11 @@ public abstract record LandscapeStep
     /// </summary>
     internal abstract void Apply(Heightfield field, BuildContext context);
 
+    // How many points away from a point the heights its change reads can lie, which is how much of
+    // the ground about a tile a build of the tile must make to get the tile's own points as the
+    // whole field's, or nothing where it can lie anywhere on the field.
+    internal abstract int? Reach { get; }
+
     /// <summary>Changes the field's heights as a step that names no picture does.</summary>
     internal void Apply(Heightfield field) => Apply(field, BuildContext.Alone);
 }

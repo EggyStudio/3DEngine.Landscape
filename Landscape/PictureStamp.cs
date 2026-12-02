@@ -96,6 +96,10 @@ public sealed record PictureStamp : LandscapeStep
         init => field = value >= 0f && float.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(Edge), value, "A picture stamp's edge is a finite number of meters at or above nothing.");
     }
 
+    // How many points away a point's height can reach in the step, which none does here, the
+    // step changing each point from itself and its place alone.
+    internal override int? Reach => 0;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var picture = context.Pictures?.Heights(Picture)

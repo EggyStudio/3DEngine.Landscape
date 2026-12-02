@@ -149,10 +149,14 @@ public sealed record Stroke : LandscapeStep
         return hash.ToHashCode();
     }
 
+    // A smooth reads a point beside each point along X and along Z, and the other effects the
+    // point alone.
+    internal override int? Reach => Effect == StrokeEffect.Smooth ? 1 : 0;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var (columns, rows, heights, spacing) = (field.Columns, field.Rows, field.Heights, field.Spacing);
-        var middleZ = (rows - 1) * 0.5f;
+        var middleZ = (field.WholeRows - 1) * 0.5f;
         var (least, most) = (new Vector2(float.PositiveInfinity), new Vector2(float.NegativeInfinity));
         foreach (var point in Path)
         {
@@ -161,10 +165,12 @@ public sealed record Stroke : LandscapeStep
         }
 
         // The rows the path's box, grown by the radius, reaches, so a short stroke on a large field
-        // visits the rows it touches alone.
+        // visits the rows it touches alone. They are found as the whole field's and cut to the
+        // window's own, so a tile of a larger field visits its part of the whole's rows.
         var reach = Radius / spacing;
-        var firstRow = PathReach.Cell(least.Y / spacing + middleZ - reach, rows, MathF.Floor);
-        var lastRow = PathReach.Cell(most.Y / spacing + middleZ + reach, rows, MathF.Ceiling);
+        var firstRow = Math.Max(PathReach.Cell(least.Y / spacing + middleZ - reach, field.WholeRows, MathF.Floor) - field.FirstRow, 0);
+        var lastRow = Math.Min(PathReach.Cell(most.Y / spacing + middleZ + reach, field.WholeRows, MathF.Ceiling) - field.FirstRow, rows - 1);
+        if (firstRow > lastRow) return;
 
         // A smooth reads the blur the ground has before the stroke, along X into a copy over the
         // rows it needs and down Z as it is applied, as a pass of the Smoothing step does.

@@ -112,6 +112,10 @@ public abstract record Bed : LandscapeStep
         return hash;
     }
 
+    // The floor follows the ground at every point of the path and, for a river, the lowest of it so
+    // far, wherever on the field those lie, so no part of the field is built alone.
+    internal override int? Reach => null;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var (columns, rows, heights, spacing) = (field.Columns, field.Rows, field.Heights, field.Spacing);

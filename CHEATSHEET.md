@@ -48,9 +48,12 @@ int Columns { get; }                                     // How many points a ro
 int Rows { get; }                                        // How many rows of points the field has along Z
 float Spacing { get; }                                   // The distance in meters between two points beside each other
 IReadOnlyList<LandscapeStep> Steps { get; }              // The steps in the order they are applied
+bool CanTile { get; }                                    // Whether a window of the field can be built alone, as every step reaches a bounded way
 Heightfield Build(CancellationToken cancel = default);   // Builds the field from flat ground by the steps in their order
 Heightfield Build(ILandscapePictures? pictures, CancellationToken cancel = default);  // Builds the field from flat ground, its picture stamps read through the engine's pictures
 Heightfield Build(ILandscapePictures? pictures, BuildOptions options, CancellationToken cancel = default);  // Builds the field from flat ground across the threads the options allow, reporting each step as it ends
+LandscapeTile BuildWindow(int firstColumn, int firstRow, int columns, int rows, ILandscapePictures? pictures = null, BuildOptions? options = null, CancellationToken cancel = default);  // Builds a window of the field alone, to the bit what the whole build has there
+LandscapeTile BuildTile(int tileColumn, int tileRow, int cells, ILandscapePictures? pictures = null, BuildOptions? options = null, CancellationToken cancel = default);  // Builds a square tile of the field alone, one of the squares a field of cells * n + 1 points a side is cut into, neighbors sharing their border row
 void Write(Stream stream);                               // Writes the recipe as JSON, its format, its size and its steps each by its kind
 Recipe Read(Stream stream);                              // Reads a recipe Write wrote
 bool Equals(Recipe? other);                              // Whether two recipes hold the same size and the same steps in the same order
@@ -119,6 +122,13 @@ float Gravity { get; init; }                             // How fast a droplet g
 int Radius { get; init; }                                // How many spacings from a droplet it wears the ground away
 float Scale { get; init; }                               // The height in meters a droplet's capacity and speed reckon its fall against
 ErosionTrace Erode(Heightfield field);                   // Erodes a field and gives where the droplets ran and laid their sediment
+
+record LandscapeTile                                     // A window of the field a recipe describes, built alone, whose points are the points the whole field has there to the bit, for a host that streams a world a tile at a time
+LandscapeTile(Heightfield Field, int FirstColumn, int FirstRow, Vector2 Center);
+Heightfield Field { get; init; }                         // The window's heights as a field of its own, about its own middle, so that everything the module does with a field, a mesh, a normal map, a splat map or a placement, does it with a tile
+int FirstColumn { get; init; }                           // The column of the whole field the window's first point is
+int FirstRow { get; init; }                              // The row of the whole field the window's first point is
+Vector2 Center { get; init; }                            // Where the window's middle lies across the whole field's ground, X in X and Z in Y, about the whole field's middle, which is where a host puts the tile in its world
 
 class LandscapeBuilder                                   // Builds a recipe and builds it again after each change, keeping the field each step left so a change applies again the step it reaches and the steps after it alone
 LandscapeBuilder(Recipe recipe, CancellationToken cancel = default);  // A builder that builds a recipe from flat ground

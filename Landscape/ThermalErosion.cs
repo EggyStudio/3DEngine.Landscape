@@ -67,6 +67,10 @@ public sealed record ThermalErosion : LandscapeStep
         init => field = value is > 0f and <= 1f ? value : throw new ArgumentOutOfRangeException(nameof(Share), value, "A share is above nothing and at most one.");
     }
 
+    // A pass reads the eight about each point for what leaves it and then the eight about it for
+    // what comes in, whose own leaving read the eight about them.
+    internal override int? Reach => (int)Math.Min(2L * Passes, int.MaxValue);
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var (columns, rows, heights) = (field.Columns, field.Rows, field.Heights);

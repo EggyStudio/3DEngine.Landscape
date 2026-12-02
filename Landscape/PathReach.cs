@@ -18,9 +18,11 @@ internal static class PathReach
     // to its next. Where two parts are as near as each other the earlier one is taken.
     internal static (float[] Near, float[] Along) Row(Heightfield field, IReadOnlyList<Vector2> path, float radius, int row)
     {
+        // The places are the whole field's where the field is a window of one, so a tile's row is
+        // reckoned from the same columns and rows its part of the whole's is.
         var (columns, spacing) = (field.Columns, field.Spacing);
-        var middleX = (columns - 1) * 0.5f;
-        var z = (row - (field.Rows - 1) * 0.5f) * spacing;
+        var middleX = (field.WholeColumns - 1) * 0.5f;
+        var z = (field.FirstRow + row - (field.WholeRows - 1) * 0.5f) * spacing;
         var near = new float[columns];
         var along = new float[columns];
         Array.Fill(near, float.PositiveInfinity);
@@ -31,11 +33,11 @@ internal static class PathReach
             if (z < MathF.Min(a.Y, b.Y) - radius || z > MathF.Max(a.Y, b.Y) + radius) continue;
             var (alongX, alongZ) = (b.X - a.X, b.Y - a.Y);
             var length = alongX * alongX + alongZ * alongZ;
-            var first = Cell((MathF.Min(a.X, b.X) - radius) / spacing + middleX, columns, MathF.Floor);
-            var last = Cell((MathF.Max(a.X, b.X) + radius) / spacing + middleX, columns, MathF.Ceiling);
+            var first = Math.Max(Cell((MathF.Min(a.X, b.X) - radius) / spacing + middleX, field.WholeColumns, MathF.Floor) - field.FirstColumn, 0);
+            var last = Math.Min(Cell((MathF.Max(a.X, b.X) + radius) / spacing + middleX, field.WholeColumns, MathF.Ceiling) - field.FirstColumn, columns - 1);
             for (var column = first; column <= last; column++)
             {
-                var (fromX, fromZ) = ((column - middleX) * spacing - a.X, z - a.Y);
+                var (fromX, fromZ) = ((field.FirstColumn + column - middleX) * spacing - a.X, z - a.Y);
                 var t = length > 0f ? Math.Clamp((fromX * alongX + fromZ * alongZ) / length, 0f, 1f) : 0f;
                 var (offX, offZ) = (fromX - alongX * t, fromZ - alongZ * t);
                 var gap = offX * offX + offZ * offZ;

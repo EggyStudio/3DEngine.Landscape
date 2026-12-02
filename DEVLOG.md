@@ -26,8 +26,16 @@ height, then with a river bed 5 m wide and 2 m deep cut across the noise from no
 floor never rises along its path, and with a road 4 m wide laid across the cone's flank at a grade
 of 0.12, level across its width with shoulders that grade back to the ground.
 
+![](.github/assets/readings/2026-12-02-item-11-tiles.webp)
+Noise, two stamps, a smoothing and a thermal erosion on 257 by 257 points from above with a line
+each meter of height, built whole, then put together from sixteen tiles of 64 cells with the seams
+in red, then 48 m where four tiles meet with a line each 0.25 m, whose lines run across the seams
+unbroken, the 67,600 heights of the tiles all equal in every bit to the whole's.
+
 Commits that day
 
+- `170e1d8` A river bed and a road are steps that cut a floor of a width along a path, the river
+  never rising and the road within a grade, with banks that grade back to the ground.
 - `5b8a24c` A forest's places are drawn one to a cell and kept a least spacing apart, each kept
   place given a size and a yaw from its seed, so trees stand clear of each other at varied sizes
   where a hash's jitter clumps them.

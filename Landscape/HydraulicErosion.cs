@@ -183,6 +183,10 @@ public sealed record HydraulicErosion : LandscapeStep
         return context.Erosion!;
     }
 
+    // A droplet runs as far as its lifetime takes it from a start drawn over the whole field, and
+    // each changes the ground the ones after it read, so no part of the field is built alone.
+    internal override int? Reach => null;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var (columns, rows, heights) = (field.Columns, field.Rows, field.Heights);

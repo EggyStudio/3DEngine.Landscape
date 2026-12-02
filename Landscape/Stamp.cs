@@ -91,14 +91,20 @@ public sealed record Stamp : LandscapeStep
         };
     }
 
+    // How many points away a point's height can reach in the step, which none does here, the
+    // step changing each point from itself and its place alone.
+    internal override int? Reach => 0;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
-        // The points whose cell can reach the radius, cut to the field's own.
+        // The points whose cell can reach the radius, found as the whole field's and cut to the
+        // window's own, so a tile of a larger field visits the points its part of the whole does.
         var reach = Radius / field.Spacing;
-        var middleX = Place.X / field.Spacing + (field.Columns - 1) * 0.5f;
-        var middleZ = Place.Y / field.Spacing + (field.Rows - 1) * 0.5f;
-        var (first, last) = (Math.Max((int)MathF.Floor(middleX - reach), 0), Math.Min((int)MathF.Ceiling(middleX + reach), field.Columns - 1));
-        var (front, back) = (Math.Max((int)MathF.Floor(middleZ - reach), 0), Math.Min((int)MathF.Ceiling(middleZ + reach), field.Rows - 1));
+        var middleX = Place.X / field.Spacing + (field.WholeColumns - 1) * 0.5f;
+        var middleZ = Place.Y / field.Spacing + (field.WholeRows - 1) * 0.5f;
+        var (first, last) = (Math.Max((int)MathF.Floor(middleX - reach) - field.FirstColumn, 0), Math.Min((int)MathF.Ceiling(middleX + reach) - field.FirstColumn, field.Columns - 1));
+        var (front, back) = (Math.Max((int)MathF.Floor(middleZ - reach) - field.FirstRow, 0), Math.Min((int)MathF.Ceiling(middleZ + reach) - field.FirstRow, field.Rows - 1));
+        if (front > back) return;
 
         context.Options.Rows(front, back, row =>
         {

@@ -815,3 +815,25 @@ tests pass as they did. The reading is `2026-12-02-item-10-beds.webp`, noise and
 river cut across the noise and a road across the cone's flank, from the side and from above with a
 line each meter, laid out as the strokes picture was. The pinned hash `8190973814105538584` is read
 on Linux. The tests pass, 235.
+
+Item 11, read against the tree. A tile is a window of the whole field. `Recipe.BuildTile` builds
+the square of cells a column and a row name, with the row it shares with its neighbor, and
+`Recipe.BuildWindow` any rectangle, each giving a `LandscapeTile` of an ordinary field about its own
+middle, where it lies in the whole's columns and rows and where its middle lies in meters. A
+window is built with a margin about it, the sum of what its steps reach, a smoothing its passes, a
+thermal erosion twice its passes, a smooth stroke one and every other step none, and then cut. The
+steps place themselves by the whole's frame, which a window's field carries, so a stamp, a stroke
+and a path find the same cells with the same float operations the whole's build does, and an error
+from the margin's clamped edge travels inward no farther than the sum, so the cut is exact. A
+hydraulic erosion's droplets, a river's and a road's floor depend on the whole field, so a recipe
+with one of them refuses a window with an `InvalidOperationException` naming the step, and
+`Recipe.CanTile` says so beforehand. That is a choice to read, since the item asks for erosion
+among the steps a world streams; a tiled erosion needs its droplets run in a fixed order over the
+whole field or an erosion that does not carry far, which the module does not have. A tile's heights
+agree to the bit, its normals at its own edge are one-sided, which the remarks of `LandscapeTile`
+say, a window a point wider being the way out. The test builds 4,097 by 4,097 whole and as 16
+tiles of 1,024 cells and compares 16,810,000 heights, with a theory of windows anywhere on a field
+with a spacing off one. The reading is `2026-12-02-item-11-tiles.webp`, a field built whole, put
+together from 16 tiles with the seams in red, and 48 m where four tiles meet with a line each
+0.25 m, the lines running across the seams, with 67,600 heights compared and none differing. The
+tests pass, 257.

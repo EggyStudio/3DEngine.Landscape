@@ -81,6 +81,9 @@ public sealed record Masked : LandscapeStep
         init => field = value.X > 0f && value.Y > 0f && float.IsFinite(value.X) && float.IsFinite(value.Y) ? value : throw new ArgumentOutOfRangeException(nameof(Size), value, "A mask's size is finite and above nothing each way.");
     }
 
+    // The mask is weighed by the point's place, so the step masked is all that reaches.
+    internal override int? Reach => Step.Reach;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var mask = context.Pictures?.Heights(Mask)

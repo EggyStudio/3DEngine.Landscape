@@ -49,6 +49,10 @@ public sealed record Terrace : LandscapeStep
         return (step + rise) * Height;
     }
 
+    // How many points away a point's height can reach in the step, which none does here, the
+    // step changing each point from itself and its place alone.
+    internal override int? Reach => 0;
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         context.Options.Rows(0, field.Rows - 1, row =>
