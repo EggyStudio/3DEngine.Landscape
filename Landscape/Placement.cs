@@ -3,8 +3,8 @@ using System.Numerics;
 namespace Landscape;
 
 /// <summary>
-/// Which of the places a planting gives stand on a field, kept by a rule's ranges of height and
-/// steepness and a density map, and lifted onto the ground.
+/// Which of the places a planting gives stand on a field, kept by a rule's ranges of height,
+/// steepness, curvature and flow and a density map, and lifted onto the ground.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,16 +26,23 @@ public static class Placement
     /// <summary>Keeps the places that stand on a field by a rule and a density map.</summary>
     /// <param name="field">The ground.</param>
     /// <param name="places">The places and their seeds, in the planting's order.</param>
-    /// <param name="rule">The plant's ranges of height and steepness.</param>
+    /// <param name="rule">The plant's ranges of height, steepness, curvature and flow.</param>
     /// <param name="density">
     /// The plant's density map, or none for a share of one everywhere.
+    /// </param>
+    /// <param name="trace">
+    /// The trace of the erosion that made the field, which a flow range of the rule reads, or none
+    /// where the rule names none.
     /// </param>
     /// <returns>
     /// The kept places in the order they came, each on the ground with its normal and its seed.
     /// </returns>
-    /// <exception cref="ArgumentException">The density map is not of the field's size.</exception>
+    /// <exception cref="ArgumentException">
+    /// The density map or the trace is not of the field's size, or the rule names a flow range and
+    /// there is no trace.
+    /// </exception>
     /// <remarks>A place off the field is not kept.</remarks>
-    public static IReadOnlyList<Planted> Keep(Heightfield field, IEnumerable<(Vector3 Place, uint Seed)> places, PlacementRule rule, DensityMap? density = null)
+    public static IReadOnlyList<Planted> Keep(Heightfield field, IEnumerable<(Vector3 Place, uint Seed)> places, PlacementRule rule, DensityMap? density = null, ErosionTrace? trace = null)
     {
         ArgumentNullException.ThrowIfNull(field);
         ArgumentNullException.ThrowIfNull(places);
@@ -43,13 +50,18 @@ public static class Placement
         if (density is not null && (density.Columns != field.Columns || density.Rows != field.Rows))
             throw new ArgumentException($"The density map is of {density.Columns} by {density.Rows} points and the field of {field.Columns} by {field.Rows}.", nameof(density));
 
+        if (trace is null && rule.UsesFlow) throw new ArgumentException("The rule names a range of flow, which needs the trace of the erosion that made the field.", nameof(trace));
+        if (trace is not null && (trace.Columns != field.Columns || trace.Rows != field.Rows))
+            throw new ArgumentException($"The trace is of {trace.Columns} by {trace.Rows} points and the field of {field.Columns} by {field.Rows}.", nameof(trace));
+
         var kept = new List<Planted>();
         foreach (var (place, seed) in places)
         {
             var across = new Vector2(place.X, place.Z);
             if (!field.Covers(across)) continue;
             var height = field.Height(across);
-            var chance = rule.Chance(height, field.Steepness(across)) * (density?.At(field, across) ?? 1f);
+            var flow = trace?.Flow(field, across) ?? 0f;
+            var chance = rule.Chance(height, field.Steepness(across), field.Curvature(across), flow) * (density?.At(field, across) ?? 1f);
             if (!(Draw(seed) < chance)) continue;
             kept.Add(new Planted(new Vector3(place.X, height, place.Z), field.Normal(across), seed));
         }

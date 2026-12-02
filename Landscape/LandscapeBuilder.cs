@@ -23,6 +23,9 @@ public sealed class LandscapeBuilder
     // The field each step left, the last of them the builder's own and Field a copy of it, so an
     // engine that writes into Field changes nothing a rebuild starts from.
     private readonly List<Heightfield> _after = [];
+
+    // The trace each step left, none for a step that is no hydraulic erosion, kept like the fields.
+    private readonly List<ErosionTrace?> _traces = [];
     private Heightfield _last;
     private readonly BuildContext _context;
 
@@ -84,6 +87,16 @@ public sealed class LandscapeBuilder
     /// </summary>
     public Heightfield Field { get; private set; }
 
+    /// <summary>
+    /// Where the droplets of the recipe's last hydraulic erosion ran and laid their sediment, or
+    /// none where the options do not keep it or the recipe has no such step.
+    /// </summary>
+    /// <remarks>
+    /// Taken with <see cref="BuildOptions.KeepErosion"/>. A rebuild that starts after the erosion
+    /// keeps the trace the build before it left, as it keeps that step's field.
+    /// </remarks>
+    public ErosionTrace? Erosion { get; private set; }
+
     /// <summary>Builds a changed recipe from the first step that changed.</summary>
     /// <param name="recipe">The recipe as it stands after the change.</param>
     /// <param name="cancel">
@@ -103,12 +116,20 @@ public sealed class LandscapeBuilder
         }
 
         var built = new List<Heightfield>(recipe.Steps.Count);
-        if (sameSize) built.AddRange(_after.Take(first));
+        var traces = new List<ErosionTrace?>(recipe.Steps.Count);
+        if (sameSize)
+        {
+            built.AddRange(_after.Take(first));
+            traces.AddRange(_traces.Take(first));
+        }
+
         var field = first == 0 ? new Heightfield(recipe.Columns, recipe.Rows, recipe.Spacing) : built[first - 1].Copy();
         for (var step = first; step < recipe.Steps.Count; step++)
         {
             cancel.ThrowIfCancellationRequested();
+            _context.Erosion = null;
             recipe.Steps[step].Apply(field, _context);
+            traces.Add(_context.Erosion);
             _context.Options.Progress?.Report(new BuildProgress(step + 1, recipe.Steps.Count));
             built.Add(field);
             if (step + 1 < recipe.Steps.Count) field = field.Copy();
@@ -117,6 +138,9 @@ public sealed class LandscapeBuilder
         var changed = sameSize ? Changed(_last, field) : new LandscapeArea(0, 0, field.Columns - 1, field.Rows - 1);
         _after.Clear();
         _after.AddRange(built);
+        _traces.Clear();
+        _traces.AddRange(traces);
+        Erosion = traces.LastOrDefault(trace => trace is not null);
         (Recipe, _last, Field) = (recipe, field, field.Copy());
         return new LandscapeChange(first, recipe.Steps.Count - first, changed);
     }

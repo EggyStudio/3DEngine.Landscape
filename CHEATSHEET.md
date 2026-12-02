@@ -29,6 +29,8 @@ Vector3 Normal(Vector2 place);                           // The way up out of th
 float Slope(Vector2 place);                              // How steep the ground is anywhere over the field, the angle in radians between its normal and up
 float Steepness(int column, int row);                    // How steep the ground is at a point as a rise over a run, the rise along X and along Z taken together, nothing on flat ground and one at 45 degrees
 float Steepness(Vector2 place);                          // How steep the ground is anywhere over the field as a rise over a run, between its points blended from theirs
+float Curvature(int column, int row);                    // How the ground bends at a point, the sum of its second differences along X and along Z over the spacing squared, above nothing in a hollow, below nothing on a ridge and nothing on a plane or a ramp
+float Curvature(Vector2 place);                          // How the ground bends anywhere over the field, between its points blended from theirs
 bool Covers(Vector2 place);                              // Whether a place lies over the field, its edge counted in
 RayHit? Raycast(Vector3 origin, Vector3 direction, float reach = float.PositiveInfinity);  // Where a ray first meets the ground the field's tiles draw, or nothing
 Heightfield Copy();                                      // A field of the same size holding the same heights, apart from this one
@@ -116,6 +118,7 @@ float Evaporation { get; init; }                         // The share of its wat
 float Gravity { get; init; }                             // How fast a droplet gains speed for its fall
 int Radius { get; init; }                                // How many spacings from a droplet it wears the ground away
 float Scale { get; init; }                               // The height in meters a droplet's capacity and speed reckon its fall against
+ErosionTrace Erode(Heightfield field);                   // Erodes a field and gives where the droplets ran and laid their sediment
 
 class LandscapeBuilder                                   // Builds a recipe and builds it again after each change, keeping the field each step left so a change applies again the step it reaches and the steps after it alone
 LandscapeBuilder(Recipe recipe, CancellationToken cancel = default);  // A builder that builds a recipe from flat ground
@@ -123,6 +126,7 @@ LandscapeBuilder(Recipe recipe, ILandscapePictures? pictures, CancellationToken 
 LandscapeBuilder(Recipe recipe, ILandscapePictures? pictures, BuildOptions options, CancellationToken cancel = default);  // A builder that builds across the threads the options allow and reports each step it applies
 Recipe Recipe { get; }                                   // The recipe the field was last built from
 Heightfield Field { get; }                               // The field the recipe builds, a copy of the builder's own, which a rebuild replaces and never changes
+ErosionTrace? Erosion { get; }                           // Where the droplets of the recipe's last hydraulic erosion ran and laid their sediment, or none where the options do not keep it or the recipe has no such step
 LandscapeChange Rebuild(Recipe recipe, CancellationToken cancel = default);  // Builds a changed recipe from the first step that changed
 
 record struct LandscapeChange                            // What a rebuild did, which steps it applied and which points it changed
@@ -139,6 +143,21 @@ int LastColumn { get; init; }                            // The last column, at 
 int LastRow { get; init; }                               // The last row, at or past the first
 IReadOnlyList<(int Column, int Row)> Tiles(Heightfield field, int tileCells = 64);  // The tiles of a field cut by Tiles whose corners a change of the points in the rectangle reaches, a row of tiles at a time
 
+class ErosionTrace                                       // Where the droplets of a HydraulicErosion ran and where they laid their sediment down, a value at each point of the field
+int Columns { get; }                                     // How many points a row has along X, the field's
+int Rows { get; }                                        // How many rows of points there are along Z, the field's
+float Flow(int column, int row);                         // The flow at a point, the water that passed it over the field's mean, nothing where none did
+float Deposit(int column, int row);                      // The meters of sediment laid on a point over the run
+float Flow(Heightfield field, Vector2 place);            // The flow at a place over a field of the trace's size, bilinear
+float Deposit(Heightfield field, Vector2 place);         // The meters of sediment at a place over a field of the trace's size, bilinear between points
+
+record BuildOptions                                      // How a build runs, the threads it may use and where it reports its progress
+BuildOptions(int threads = 1, IProgress<BuildProgress>? progress = null, bool keepErosion = false);  // Options of a count of threads and a progress
+bool KeepErosion { get; }                                // Whether a builder keeps the trace of its last hydraulic erosion, which a flow range of a rule reads
+int Threads { get; }                                     // How many threads a build may use
+IProgress<BuildProgress>? Progress { get; }              // Where a build reports each step it has applied, or none
+BuildOptions Default { get; }                            // One thread and no progress, as a build runs where none are given
+
 class SplatMap                                           // How much of each of a few materials covers each point of a field, as weights that sum to one and as layers of RGBA bytes, four materials a layer, which an engine uploads as textures and blends its materials by
 int MostMaterials = 8;                                   // The most materials a map holds, two layers
 int Columns { get; }                                     // How many points a row has along X, the layers' width in texels
@@ -147,11 +166,17 @@ IReadOnlyList<string> Materials { get; }                 // The materials' names
 IReadOnlyList<byte[]> Layers { get; }                    // The layers, four bytes a texel in red, green, blue and alpha, four materials each
 LandscapeArea? Update(Heightfield field, LandscapeArea area);  // Weighs the points of a changed area again and those beside it, the map holding then what a whole map of the field holds
 SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules);  // Makes a field's splat map by its materials' rules
+SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, ErosionTrace? trace);  // Makes a field's splat map by its materials' rules, flow ranges included
 SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, BuildOptions options);  // Makes a field's splat map by its materials' rules across the threads the options allow
+SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, ErosionTrace? trace, BuildOptions options);  // Makes a field's splat map by its materials' rules, flow ranges included, across the threads the options allow
 float Weight(int material, int column, int row);         // A material's weight at a point, from nothing to one, the materials' summing to one
 
-record SplatRule                                         // Where a material of a splat map lies, a range of height and a range of steepness, each with a width beyond it over which the material gives way
-SplatRule(string material, float lowest = float.NegativeInfinity, float highest = float.PositiveInfinity, float heightBlend = 0f, float leastSteep = 0f, float mostSteep = float.PositiveInfinity, float steepBlend = 0f);  // A material's rule
+class Placement                                          // Which of the places a planting gives stand on a field, kept by a rule's ranges of height, steepness, curvature and flow and a density map, and lifted onto the ground
+IReadOnlyList<Planted> Keep(Heightfield field, IEnumerable<(Vector3 Place, uint Seed)> places, PlacementRule rule, DensityMap? density = null, ErosionTrace? trace = null);  // Keeps the places that stand on a field by a rule and a density map
+float Draw(uint seed);                                   // The number a seed draws against a place's chance, from nothing up to one
+
+record SplatRule                                         // Where a material of a splat map lies, a range of height, of steepness, of curvature and of flow, each with a width beyond it over which the material gives way
+SplatRule(string material, float lowest = float.NegativeInfinity, float highest = float.PositiveInfinity, float heightBlend = 0f, float leastSteep = 0f, float mostSteep = float.PositiveInfinity, float steepBlend = 0f, float leastCurve = float.NegativeInfinity, float mostCurve = float.PositiveInfinity, float curveBlend = 0f, float leastFlow = 0f, float mostFlow = float.PositiveInfinity, float flowBlend = 0f);  // A material's rule
 string Material { get; }                                 // The material's name, which an engine draws the material by
 float Lowest { get; }                                    // The lowest height in meters it covers whole
 float Highest { get; }                                   // The highest height in meters it covers whole
@@ -159,7 +184,15 @@ float HeightBlend { get; }                               // How many meters beyo
 float LeastSteep { get; }                                // The least steepness it covers whole, a rise over a run
 float MostSteep { get; }                                 // The most steepness it covers whole, a rise over a run
 float SteepBlend { get; }                                // How far in steepness beyond either end it gives way over
-float Weight(float height, float steepness);             // The material's weight before the weights are brought to one, from nothing to one
+float LeastCurve { get; }                                // The least curvature it covers whole, above nothing in a hollow
+float MostCurve { get; }                                 // The most curvature it covers whole
+float CurveBlend { get; }                                // How far in curvature beyond either end it gives way over
+float LeastFlow { get; }                                 // The least flow it covers whole, the droplets' traffic over the mean
+float MostFlow { get; }                                  // The most flow it covers whole
+float FlowBlend { get; }                                 // How far in flow beyond either end it gives way over
+bool UsesFlow { get; }                                   // Whether the rule names a range of flow, which a map made from it needs an erosion's trace to weigh
+float Weight(float height, float steepness);             // The material's weight before the weights are brought to one, from nothing to one, on level ground with no flow
+float Weight(float height, float steepness, float curvature, float flow);  // The material's weight before the weights are brought to one, from nothing to one
 
 record Masked                                            // A step scaled by a picture of weights over a rectangle, so it acts on part of the field, the weights read through the engine's ILandscapePictures by the picture's name
 Masked(LandscapeStep step, string mask, Vector2 place, Vector2 size, int turns = 0);  // A step masked by a picture over a rectangle
@@ -225,19 +258,23 @@ NormalMap Of(Heightfield field);                         // Makes a field's norm
 NormalMap Of(Heightfield field, BuildOptions options);   // Makes a field's normal map across the threads the options allow
 LandscapeArea? Update(Heightfield field, LandscapeArea area);  // Writes again the texels of a changed area and those beside it, the map holding then what a whole map of the field holds
 
-class Placement                                          // Which of the places a planting gives stand on a field, kept by a rule's ranges of height and steepness and a density map, and lifted onto the ground
-IReadOnlyList<Planted> Keep(Heightfield field, IEnumerable<(Vector3 Place, uint Seed)> places, PlacementRule rule, DensityMap? density = null);  // Keeps the places that stand on a field by a rule and a density map
-float Draw(uint seed);                                   // The number a seed draws against a place's chance, from nothing up to one
-
-record PlacementRule                                     // Where a kind of plant may stand, a range of height and a range of steepness, each with a width beyond it over which the plant thins out, as a SplatRule gives a material's
-PlacementRule(float lowest = float.NegativeInfinity, float highest = float.PositiveInfinity, float heightBlend = 0f, float leastSteep = 0f, float mostSteep = float.PositiveInfinity, float steepBlend = 0f);  // A plant's rule
+record PlacementRule                                     // Where a kind of plant may stand, a range of height, of steepness, of curvature and of flow, each with a width beyond it over which the plant thins out, as a SplatRule gives a material's
+PlacementRule(float lowest = float.NegativeInfinity, float highest = float.PositiveInfinity, float heightBlend = 0f, float leastSteep = 0f, float mostSteep = float.PositiveInfinity, float steepBlend = 0f, float leastCurve = float.NegativeInfinity, float mostCurve = float.PositiveInfinity, float curveBlend = 0f, float leastFlow = 0f, float mostFlow = float.PositiveInfinity, float flowBlend = 0f);  // A plant's rule
 float Lowest { get; }                                    // The lowest height in meters it grows at whole
 float Highest { get; }                                   // The highest height in meters it grows at whole
 float HeightBlend { get; }                               // How many meters beyond either height it thins out over
 float LeastSteep { get; }                                // The least steepness it grows on whole
 float MostSteep { get; }                                 // The most steepness it grows on whole
 float SteepBlend { get; }                                // How far in steepness beyond either end it thins out over
-float Chance(float height, float steepness);             // The chance from the ranges alone, before the density map's share
+float LeastCurve { get; }                                // The least curvature it grows at whole
+float MostCurve { get; }                                 // The most curvature it grows at whole
+float CurveBlend { get; }                                // How far in curvature beyond either end it thins out over
+float LeastFlow { get; }                                 // The least flow it grows at whole
+float MostFlow { get; }                                  // The most flow it grows at whole
+float FlowBlend { get; }                                 // How far in flow beyond either end it thins out over
+bool UsesFlow { get; }                                   // Whether the rule names a range of flow, which a trace is needed to weigh
+float Chance(float height, float steepness);             // The chance from the ranges alone, before the density map's share, on level ground with no flow
+float Chance(float height, float steepness, float curvature, float flow);  // The chance from the ranges alone, before the density map's share
 bool Equals(PlacementRule? other);                       // Whether two rules hold the same ranges and blends
 int GetHashCode();                                       // A hash of the ranges and blends, equal for equal rules
 
@@ -305,12 +342,6 @@ LandscapeFrustum(IReadOnlyList<Plane> planes);           // A frustum of planes 
 IReadOnlyList<Plane> Planes { get; }                     // The planes, their normals toward the inside
 LandscapeFrustum FromViewProjection(Matrix4x4 viewProjection, bool depthZeroToOne = true);  // The six planes of the view a view-projection matrix gives
 bool Intersects(Vector3 low, Vector3 high);              // Whether a box lies at least partly inside every plane
-
-record BuildOptions                                      // How a build runs, the threads it may use and where it reports its progress
-BuildOptions(int threads = 1, IProgress<BuildProgress>? progress = null);  // Options of a count of threads and a progress
-int Threads { get; }                                     // How many threads a build may use
-IProgress<BuildProgress>? Progress { get; }              // Where a build reports each step it has applied, or none
-BuildOptions Default { get; }                            // One thread and no progress, as a build runs where none are given
 
 record struct BuildProgress                              // How far a build has come, the steps applied and the steps of its recipe
 BuildProgress(int Done, int Steps);

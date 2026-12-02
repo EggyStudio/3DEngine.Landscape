@@ -93,7 +93,44 @@ pointer. One commit an engine, after item 3's first part.
     opens at any sample, the count of nodes against the screen error, the culling, the refusals, and
     the pinned hash on the three systems. The reading in the dump is the field at the three
     distances from above with the levels colored and from the side at the eye, on a white sheet. The
-    module names no engine; the vertex program is the host's, written from the README.
+    module names no engine; the vertex program is the host's, written from the README. Done in three
+    commits on 2026-11-30, 995a63b the selection (pushed 18:31), 558a7ca the morph with its text in
+    the README in C# and Slang (18:37) and eb1fc0b the tile fitting (18:51), 194 tests. At 4,097
+    points the levels are reckoned in 863 ms and the selection over ten eyes gives 2,950 nodes of 7
+    levels in 65.3 us a frame. The band reading shows each moved corner as a dot sliding from its
+    ring onto the coarser grid toward the range's end.
+
+7. **Thermal erosion over eight neighbors, item 3's next part.** Chosen on 2026-12-02 from the
+    session's read of the tree against the README. The cone slumps into a square pyramid because
+    each point is checked against its four neighbors along the axes alone; the pass takes the
+    diagonals too, and the cone stays round, read against the noise-and-cone picture with the pinned
+    hash moved on purpose. One commit.
+
+8. **Curvature and the flow map for the rules, item 3's part after 7.** Chosen on 2026-12-02 from
+    the session's read of the tree against the README. The splat map and the placement see height
+    and steepness alone, so no material follows a hollow or a ridge and the eroded channels take no
+    sand; curvature becomes a rule's third range and the hydraulic erosion gives a deposit and flow
+    map, read against the erosion picture with the channel floors taking another material and the
+    placement picture with trees kept off ridges. One commit.
+
+9. **Placement scatters, item 3's part after 8.** Chosen on 2026-12-02 from the session's read of
+    the tree against the README. The placement keeps the places a host gives and nothing more, on a
+    grid in its capture; a scatter gives jittered places with a least spacing from a seed, and a
+    size and a yaw per planting, read against the placement picture as a forest and by a test of the
+    least spacing and the same places on the three systems. One commit.
+
+10. **Rivers and roads cut into the field, item 3's part after 9.** Chosen on 2026-12-02 from the
+    session's read of the tree against the README. A stroke raises, lowers, flattens and smooths
+    along a path but follows no slope; a path step carves a bed by a width, a depth and a bank
+    falloff, and a road a flattened bed cut into a slope with shoulders, read against the strokes
+    picture with a road across the cone's flank and a river bed running downhill across the noise,
+    and by a test that the bed is monotone along the path. One commit.
+
+11. **A world of tiles, item 3's last part.** Chosen on 2026-12-02 from the session's read of the
+    tree against the README. The field is one grid and the builder rebuilds one field; a recipe
+    builds a field as tiles with a shared border row so adjacent tiles agree to the bit and a host
+    streams them, read by building a 4,097 field whole and as 16 tiles with every height compared,
+    and by a seam picture. One commit after the parts before it.
 
 ## Verdicts
 
@@ -730,3 +767,23 @@ levels a frame in 65.3 microseconds. The reading is `2026-11-30-item-6-lod-band.
 across a boundary of two levels from above with each corner the morph moved drawn where it is put
 and a ring where it would stand, which shows the corners near the eye on their rings and those at
 the boundary on the coarser grid's. The tests pass, 194.
+
+Items 7 and 8, read against the tree. Item 7 stands as done since `9c9e44c`, the thermal pass taking
+the eight neighbors with the octagon its limit and the pinned hash moved on purpose, and the
+reading line of this commit closes it. Item 8 is done. A `SplatRule` and a `PlacementRule` take two
+more ranges, curvature and flow, each with a blend, and weigh as the product of one smooth share a
+range, an open range giving a share of one so that every rule written before weighs as it did.
+`Heightfield.Curvature` is the sum of the second differences along X and along Z over the spacing
+squared, positive in a hollow and negative on a ridge, an axis at the edge counting as nothing, and
+reads bilinear at a place. The hydraulic erosion gives an `ErosionTrace` when a `BuildOptions` asks
+by `KeepErosion`, through `HydraulicErosion.Erode` or the builder's `Erosion`, the water that passed
+each point over the field's mean, so that 1 is average, and the meters of sediment laid. A rebuild
+keeps the traces of the steps before the first changed one. A rule that reads flow given no trace,
+or one of another size, is refused by the name `trace`. The heights and the random stream do not
+move, and the pinned droplet hash `17289324050643138123` holds. The reading is
+`2026-12-02-item-8-curve-flow.webp`, the eroded ground with a blue material where the flow is over
+1.7 times the mean, which lies in the hollows between the hills and down the valley, and the
+placement picture with trees kept off ground curving under -0.01, which thins the plateau's top and
+the crater's rim. The flow gathers where droplets run slowly on flat ground rather than in the
+steep channels, so a rule for channel floors needs flow with a steepness range as well. The tests
+pass, 210.

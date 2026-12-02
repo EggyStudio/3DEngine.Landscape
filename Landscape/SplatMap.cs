@@ -29,8 +29,11 @@ public sealed class SplatMap
     private readonly float[] _weights;
     private readonly SplatRule[] _rules;
 
-    private SplatMap(Heightfield field, IReadOnlyList<SplatRule> rules, BuildOptions options)
+    private readonly ErosionTrace? _trace;
+
+    private SplatMap(Heightfield field, IReadOnlyList<SplatRule> rules, ErosionTrace? trace, BuildOptions options)
     {
+        _trace = trace;
         (Columns, Rows, Materials, _rules) = (field.Columns, field.Rows, [.. rules.Select(rule => rule.Material)], [.. rules]);
         _weights = new float[field.Heights.Length * rules.Count];
         Layers = [.. Enumerable.Range(0, (rules.Count + 3) / 4).Select(_ => new byte[field.Heights.Length * 4])];
@@ -50,8 +53,9 @@ public sealed class SplatMap
             {
                 var point = row * Columns + column;
                 var (height, steepness) = (field[column, row], field.Steepness(column, row));
+                var (curvature, flow) = (field.Curvature(column, row), _trace?.Flow(column, row) ?? 0f);
                 var total = 0f;
-                for (var m = 0; m < count; m++) total += _weights[point * count + m] = _rules[m].Weight(height, steepness);
+                for (var m = 0; m < count; m++) total += _weights[point * count + m] = _rules[m].Weight(height, steepness, curvature, flow);
 
                 // Where no rule reaches, the first material, the ground's own, covers the point.
                 if (total == 0f) (_weights[point * count], total) = (1f, 1f);
@@ -99,8 +103,9 @@ public sealed class SplatMap
     /// <exception cref="ArgumentException">The field is not of the map's size.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The area reaches past the field.</exception>
     /// <remarks>
-    /// A point's steepness reads the points beside it, so a changed height changes the weights of
-    /// the points beside it as well, and the area is grown by a point each way, cut to the field.
+    /// A point's steepness and curvature read the points beside it, so a changed height changes the
+    /// weights of the points beside it as well, and the area is grown by a point each way, cut to
+    /// the field.
     /// The layers are written in place, so an engine that keeps them uploads the rectangle the
     /// update gives.
     /// </remarks>
@@ -141,7 +146,21 @@ public sealed class SplatMap
     /// <exception cref="ArgumentException">
     /// There is no rule or more than eight, a rule is missing, or two rules name one material.
     /// </exception>
-    public static SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules) => Of(field, rules, BuildOptions.Default);
+    public static SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules) => Of(field, rules, null, BuildOptions.Default);
+
+    /// <summary>Makes a field's splat map by its materials' rules, flow ranges included.</summary>
+    /// <param name="field">The field.</param>
+    /// <param name="rules">The materials' rules, from one to <see cref="MostMaterials"/>.</param>
+    /// <param name="trace">
+    /// The trace of the erosion that made the field, which the rules' flow ranges read, or none
+    /// where no rule names one.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// There is no rule or more than eight, a rule is missing, or two rules name one material, a
+    /// rule names a flow range and there is no trace, or the trace is not of the field's size.
+    /// </exception>
+    public static SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, ErosionTrace? trace) =>
+        Of(field, rules, trace, BuildOptions.Default);
 
     /// <summary>
     /// Makes a field's splat map by its materials' rules across the threads the options allow.
@@ -152,7 +171,24 @@ public sealed class SplatMap
     /// <exception cref="ArgumentException">
     /// There is no rule or more than eight, a rule is missing, or two rules name one material.
     /// </exception>
-    public static SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, BuildOptions options)
+    public static SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, BuildOptions options) =>
+        Of(field, rules, null, options);
+
+    /// <summary>
+    /// Makes a field's splat map by its materials' rules, flow ranges included, across the threads
+    /// the options allow.
+    /// </summary>
+    /// <param name="field">The field.</param>
+    /// <param name="rules">The materials' rules, from one to <see cref="MostMaterials"/>.</param>
+    /// <param name="trace">
+    /// The trace of the erosion that made the field, or none where no rule names a flow range.
+    /// </param>
+    /// <param name="options">The threads the map's rows may be weighed on.</param>
+    /// <exception cref="ArgumentException">
+    /// There is no rule or more than eight, a rule is missing, or two rules name one material, a
+    /// rule names a flow range and there is no trace, or the trace is not of the field's size.
+    /// </exception>
+    public static SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, ErosionTrace? trace, BuildOptions options)
     {
         ArgumentNullException.ThrowIfNull(field);
         ArgumentNullException.ThrowIfNull(rules);
@@ -161,7 +197,10 @@ public sealed class SplatMap
         if (rules.Select(rule => rule.Material).Distinct(StringComparer.Ordinal).Count() != rules.Count)
             throw new ArgumentException("A splat map's rules name each material once.", nameof(rules));
         ArgumentNullException.ThrowIfNull(options);
-        return new SplatMap(field, rules, options);
+        if (trace is null && rules.Any(rule => rule.UsesFlow)) throw new ArgumentException("A rule names a range of flow, which needs the trace of the erosion that made the field.", nameof(trace));
+        if (trace is not null && (trace.Columns != field.Columns || trace.Rows != field.Rows))
+            throw new ArgumentException($"The trace is of {trace.Columns} by {trace.Rows} points and the field of {field.Columns} by {field.Rows}.", nameof(trace));
+        return new SplatMap(field, rules, trace, options);
     }
 
     /// <summary>

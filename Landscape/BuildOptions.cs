@@ -12,12 +12,25 @@ public sealed record BuildOptions
     /// <summary>Options of a count of threads and a progress.</summary>
     /// <param name="threads">How many threads a build may use, one or more.</param>
     /// <param name="progress">Where a build reports each step it has applied, or none.</param>
+    /// <param name="keepErosion">
+    /// Whether a builder keeps the trace of its last hydraulic erosion, at two floats a point.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">The threads are fewer than one.</exception>
-    public BuildOptions(int threads = 1, IProgress<BuildProgress>? progress = null)
+    public BuildOptions(int threads = 1, IProgress<BuildProgress>? progress = null, bool keepErosion = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(threads, 1);
-        (Threads, Progress) = (threads, progress);
+        (Threads, Progress, KeepErosion) = (threads, progress, keepErosion);
     }
+
+    /// <summary>
+    /// Whether a builder keeps the trace of its last hydraulic erosion, which a flow range of a
+    /// rule reads.
+    /// </summary>
+    /// <remarks>
+    /// A trace is two floats a point beside the field's own, so a build that has no flow range to
+    /// weigh leaves it off. The erosion reaches the same heights either way.
+    /// </remarks>
+    public bool KeepErosion { get; }
 
     /// <summary>How many threads a build may use.</summary>
     public int Threads { get; }

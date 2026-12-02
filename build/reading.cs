@@ -72,6 +72,14 @@ var recipes = new Dictionary<string, Recipe>
         new PictureStamp("ridge", new(20f, 30f), new(40f, 20f), 6f, StampBlend.Add, 4f),
     ]),
     ["splat"] = Splat(),
+    // The droplets recipe's eroded ground weighed by height and steepness alone, then with a
+    // material over the floors of its channels, which the erosion's flow gives.
+    ["flow-old"] = Droplets(eroded: true),
+    ["flow-new"] = Droplets(eroded: true),
+    // The placement recipe's ground and trees, then with the trees kept off the ridges by a range
+    // of curvature.
+    ["ridges-old"] = Splat(),
+    ["ridges-new"] = Splat(),
     // Rough noise and two hills, then the same with one stroke over it of each kind along the same
     // curved path, which raises the ground, lowers it, flattens it to 6 m and smooths it.
     ["strokes-before"] = Strokes(null),
@@ -92,6 +100,25 @@ SplatRule[] rules =
 ];
 Vector3[] colors = [new(0.75f, 0.62f, 0.38f), new(0.18f, 0.36f, 0.10f), new(0.30f, 0.28f, 0.27f), new(0.92f, 0.93f, 0.95f)];
 
+// Where the wet material of the flow recipe starts, as flow over the field's mean, and the width
+// it fades in over.
+const float FlowFrom = 1.7f;
+const float FlowBlend = 0.5f;
+
+// The flow recipes' materials, a ground by height and a rock by steepness, and in the new one a
+// wet material where the erosion's flow is several times the mean, whose color is a dark blue.
+var flowing = args.Length == 2 && args[1].StartsWith("flow-", StringComparison.Ordinal);
+if (flowing)
+{
+    rules =
+    [
+        new("ground", mostSteep: 0.6f, steepBlend: 0.3f),
+        new("rock", leastSteep: 0.6f, steepBlend: 0.3f),
+        .. args[1] == "flow-new" ? new[] { new SplatRule("wet", leastFlow: FlowFrom, flowBlend: FlowBlend) } : [],
+    ];
+    colors = new Vector3[] { new(0.50f, 0.45f, 0.30f), new(0.30f, 0.28f, 0.27f), new(0.05f, 0.18f, 0.40f) }[..rules.Length];
+}
+
 if (args.Length != 2 || !recipes.TryGetValue(args[1], out var recipe))
 {
     Console.Error.WriteLine($"Usage: dotnet run --no-cache build/reading.cs -- <folder> <{string.Join('|', recipes.Keys)}>");
@@ -99,7 +126,18 @@ if (args.Length != 2 || !recipes.TryGetValue(args[1], out var recipe))
 }
 
 Directory.CreateDirectory(args[0]);
-var field = recipe.Build(new DrawnPictures());
+ErosionTrace? trace = null;
+Heightfield field;
+if (flowing)
+{
+    var builder = new LandscapeBuilder(recipe, new DrawnPictures(), new BuildOptions(keepErosion: true));
+    (field, trace) = (builder.Field, builder.Erosion);
+}
+else
+{
+    field = recipe.Build(new DrawnPictures());
+}
+
 if (args[1] == "lod") return Lod(field, args[0]);
 var tiles = args[1] switch
 {
@@ -128,13 +166,14 @@ Vector3? NormalAt(Vector3 place)
     var far = Vector3.Lerp(Texel(c, r + 1), Texel(c + 1, r + 1), u);
     return Vector3.Normalize(Vector3.Lerp(near, far, v));
 }
-var splat = args[1] is "splat" or "placement" ? SplatMap.Of(field, rules) : null;
+var splat = args[1] is "splat" or "placement" or "ridges-old" or "ridges-new" or "flow-old" or "flow-new"
+    ? SplatMap.Of(field, rules, trace) : null;
 
 // The placement recipe's trees, a place every 1.5 m jittered from a hash of its number, kept on
 // grass below 12 m and no steeper than 0.4 by the grass's weight as their density, each marking
 // its nearest point.
 var trees = new HashSet<(int, int)>();
-if (args[1] == "placement")
+if (args[1] is "placement" or "ridges-old" or "ridges-new")
 {
     var places = Enumerable.Range(0, 85 * 85).Select(i =>
     {
@@ -148,7 +187,9 @@ if (args[1] == "placement")
         var (x, z) = ((hash & 0xFFFF) / 65536f - 0.5f, (hash >> 16) / 65536f - 0.5f);
         return (new Vector3(-63f + 1.5f * (i % 85 + x), 0f, -63f + 1.5f * (i / 85 + z)), hash);
     });
-    var rule = new PlacementRule(lowest: 1f, highest: 12f, heightBlend: 1f, mostSteep: 0.4f, steepBlend: 0.1f);
+    var rule = args[1] == "ridges-new"
+        ? new PlacementRule(lowest: 1f, highest: 12f, heightBlend: 1f, mostSteep: 0.4f, steepBlend: 0.1f, leastCurve: -0.01f, curveBlend: 0.03f)
+        : new PlacementRule(lowest: 1f, highest: 12f, heightBlend: 1f, mostSteep: 0.4f, steepBlend: 0.1f);
     foreach (var planted in Placement.Keep(field, places, rule, DensityMap.Of(splat!, 1)))
         trees.Add(((int)MathF.Round(planted.Place.X / field.Spacing + (field.Columns - 1) * 0.5f), (int)MathF.Round(planted.Place.Z / field.Spacing + (field.Rows - 1) * 0.5f)));
 }

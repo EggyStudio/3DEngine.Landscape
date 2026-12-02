@@ -188,6 +188,41 @@ public sealed class Heightfield
         return MathF.Sqrt(riseX * riseX + riseZ * riseZ);
     }
 
+    /// <summary>
+    /// How the ground bends at a point, the sum of its second differences along X and along Z over
+    /// the spacing squared, above nothing in a hollow, below nothing on a ridge and nothing on a
+    /// plane or a ramp.
+    /// </summary>
+    /// <param name="column">The point's column, from zero along X.</param>
+    /// <param name="row">The point's row, from zero along Z.</param>
+    /// <remarks>
+    /// The unit is one over a meter, so a dome of radius R reads minus two over R at its top. A
+    /// second difference needs a point either side, so at an edge the axis across it counts as
+    /// nothing and a plane's points, the edge's among them, all read nothing. It is the field's own
+    /// additions and divisions, which are the same on every system.
+    /// </remarks>
+    public float Curvature(int column, int row)
+    {
+        var (along, across) = (0f, 0f);
+        if (column > 0 && column < Columns - 1) along = this[column - 1, row] + this[column + 1, row] - 2f * this[column, row];
+        if (row > 0 && row < Rows - 1) across = this[column, row - 1] + this[column, row + 1] - 2f * this[column, row];
+        return (along + across) / (Spacing * Spacing);
+    }
+
+    /// <summary>
+    /// How the ground bends anywhere over the field, between its points blended from theirs.
+    /// </summary>
+    /// <param name="place">
+    /// The place across the ground, its X in X and its Z in Y, about the field's middle.
+    /// </param>
+    public float Curvature(Vector2 place)
+    {
+        var (column, across, row, along) = Cell(place);
+        var near = Lerp(Curvature(column, row), Curvature(column + 1, row), across);
+        var far = Lerp(Curvature(column, row + 1), Curvature(column + 1, row + 1), across);
+        return Lerp(near, far, along);
+    }
+
     /// <summary>Whether a place lies over the field, its edge counted in.</summary>
     /// <param name="place">
     /// The place across the ground, its X in X and its Z in Y, about the field's middle.

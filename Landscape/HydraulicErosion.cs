@@ -172,9 +172,23 @@ public sealed record HydraulicErosion : LandscapeStep
         }
     }
 
+    /// <summary>Erodes a field and gives where the droplets ran and laid their sediment.</summary>
+    /// <param name="field">The field, which is changed.</param>
+    /// <returns>The trace of the run, with the field eroded as a recipe's step erodes it.</returns>
+    public ErosionTrace Erode(Heightfield field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        var context = new BuildContext(null, new BuildOptions(keepErosion: true));
+        Apply(field, context);
+        return context.Erosion!;
+    }
+
     internal override void Apply(Heightfield field, BuildContext context)
     {
         var (columns, rows, heights) = (field.Columns, field.Rows, field.Heights);
+        var kept = context.Options.KeepErosion;
+        var traffic = kept ? new float[heights.Length] : null;
+        var deposit = kept ? new float[heights.Length] : null;
         var unit = 1f / Scale;
         var brush = Brush();
 
@@ -190,6 +204,7 @@ public sealed record HydraulicErosion : LandscapeStep
                 var (column, row) = ((int)place.X, (int)place.Y);
                 if (column >= columns - 1 || row >= rows - 1) break;
                 var (height, gradient) = Sample(heights, columns, place);
+                if (traffic is not null) Share(traffic, columns, place, water);
 
                 way = way * Inertia - gradient * (1f - Inertia);
                 var length = MathF.Sqrt(way.X * way.X + way.Y * way.Y);
@@ -217,7 +232,7 @@ public sealed record HydraulicErosion : LandscapeStep
                 {
                     var laid = fall < 0f ? MathF.Min(-fall, sediment) : (sediment - room) * Deposition;
                     sediment -= laid;
-                    Lay(heights, columns, rows, place, laid);
+                    Lay(heights, columns, rows, place, laid, deposit);
                 }
                 else
                 {
@@ -230,8 +245,10 @@ public sealed record HydraulicErosion : LandscapeStep
                 place = next;
             }
 
-            if (sediment > 0f) Lay(heights, columns, rows, place, sediment);
+            if (sediment > 0f) Lay(heights, columns, rows, place, sediment, deposit);
         }
+
+        if (kept) context.Erosion = new ErosionTrace(columns, rows, traffic!, deposit!);
     }
 
     private static readonly Vector2[] Compass =
@@ -255,7 +272,7 @@ public sealed record HydraulicErosion : LandscapeStep
 
     // Lays an amount on the four points about a place by their bilinear shares, the shares of
     // points on the field's edge carried off with the water.
-    private static void Lay(float[] heights, int columns, int rows, Vector2 place, float amount)
+    private static void Lay(float[] heights, int columns, int rows, Vector2 place, float amount, float[]? deposit)
     {
         var (column, row) = ((int)place.X, (int)place.Y);
         var (x, z) = (place.X - column, place.Y - row);
@@ -266,8 +283,23 @@ public sealed record HydraulicErosion : LandscapeStep
 
         void Add(int c, int r, float share)
         {
-            if (!OnEdge(c, r, columns, rows)) heights[r * columns + c] += share;
+            if (OnEdge(c, r, columns, rows)) return;
+            heights[r * columns + c] += share;
+            if (deposit is not null) deposit[r * columns + c] += share;
         }
+    }
+
+    // Adds an amount to the four points about a place by their bilinear shares, which is how a
+    // trace counts the water that passed.
+    private static void Share(float[] values, int columns, Vector2 place, float amount)
+    {
+        var (column, row) = ((int)place.X, (int)place.Y);
+        var (x, z) = (place.X - column, place.Y - row);
+        var at = row * columns + column;
+        values[at] += amount * (1f - x) * (1f - z);
+        values[at + 1] += amount * x * (1f - z);
+        values[at + columns] += amount * (1f - x) * z;
+        values[at + columns + 1] += amount * x * z;
     }
 
     private static bool OnEdge(int column, int row, int columns, int rows) =>
