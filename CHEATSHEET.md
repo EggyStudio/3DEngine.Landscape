@@ -172,7 +172,7 @@ SplatMap Of(Heightfield field, IReadOnlyList<SplatRule> rules, ErosionTrace? tra
 float Weight(int material, int column, int row);         // A material's weight at a point, from nothing to one, the materials' summing to one
 
 class Placement                                          // Which of the places a planting gives stand on a field, kept by a rule's ranges of height, steepness, curvature and flow and a density map, and lifted onto the ground
-IReadOnlyList<Planted> Keep(Heightfield field, IEnumerable<(Vector3 Place, uint Seed)> places, PlacementRule rule, DensityMap? density = null, ErosionTrace? trace = null);  // Keeps the places that stand on a field by a rule and a density map
+IReadOnlyList<Planted> Keep(Heightfield field, IEnumerable<(Vector3 Place, uint Seed)> places, PlacementRule rule, DensityMap? density = null, ErosionTrace? trace = null, float leastSize = 1f, float mostSize = 1f);  // Keeps the places that stand on a field by a rule and a density map
 float Draw(uint seed);                                   // The number a seed draws against a place's chance, from nothing up to one
 
 record SplatRule                                         // Where a material of a splat map lies, a range of height, of steepness, of curvature and of flow, each with a width beyond it over which the material gives way
@@ -258,6 +258,9 @@ NormalMap Of(Heightfield field);                         // Makes a field's norm
 NormalMap Of(Heightfield field, BuildOptions options);   // Makes a field's normal map across the threads the options allow
 LandscapeArea? Update(Heightfield field, LandscapeArea area);  // Writes again the texels of a changed area and those beside it, the map holding then what a whole map of the field holds
 
+class Scatter                                            // Places for a planting over a rectangle of ground, one in each square cell of a grid, moved off the cell's middle by a draw from a seed so that no two lie nearer than a least spacing
+IReadOnlyList<(Vector3 Place, uint Seed)> Places(Vector2 min, Vector2 max, float cell, float least, uint seed);  // The places of a rectangle, a seed each, in the order of its rows
+
 record PlacementRule                                     // Where a kind of plant may stand, a range of height, of steepness, of curvature and of flow, each with a width beyond it over which the plant thins out, as a SplatRule gives a material's
 PlacementRule(float lowest = float.NegativeInfinity, float highest = float.PositiveInfinity, float heightBlend = 0f, float leastSteep = 0f, float mostSteep = float.PositiveInfinity, float steepBlend = 0f, float leastCurve = float.NegativeInfinity, float mostCurve = float.PositiveInfinity, float curveBlend = 0f, float leastFlow = 0f, float mostFlow = float.PositiveInfinity, float flowBlend = 0f);  // A plant's rule
 float Lowest { get; }                                    // The lowest height in meters it grows at whole
@@ -279,10 +282,12 @@ bool Equals(PlacementRule? other);                       // Whether two rules ho
 int GetHashCode();                                       // A hash of the ranges and blends, equal for equal rules
 
 record struct Planted                                    // A place kept on the ground, where it stands, the ground's way up there and its seed
-Planted(Vector3 place, Vector3 normal, uint seed);       // A kept place, where it stands, the ground's way up there and its seed
+Planted(Vector3 place, Vector3 normal, uint seed, float size = 1f, float yaw = 0f);  // A kept place, where it stands, the ground's way up there and its seed
 Vector3 Place { get; init; }                             // Where it stands, on the ground, in meters about the field's middle
 Vector3 Normal { get; init; }                            // The way up out of the ground there, at unit length, which a plant may lean by
 uint Seed { get; init; }                                 // The seed it came with
+float Size { get; init; }                                // The scale to draw it at, between the sizes the placement was given
+float Yaw { get; init; }                                 // The turn about the way up, from nothing up to a full turn, in radians
 
 class LandscapeGeometry                                  // A field as the triangles an engine draws, cut into square tiles so an engine culls them apart and builds again only those a change reaches
 int TileCells = 64;                                      // The number of cells along a tile's side an engine takes where it has no other

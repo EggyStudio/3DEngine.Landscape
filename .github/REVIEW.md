@@ -787,3 +787,16 @@ placement picture with trees kept off ground curving under -0.01, which thins th
 the crater's rim. The flow gathers where droplets run slowly on flat ground rather than in the
 steep channels, so a rule for channel floors needs flow with a steepness range as well. The tests
 pass, 210.
+
+Item 9, read against the tree. `Scatter.Places` gives the places of a rectangle, one in each square
+cell of a grid, moved off the cell's middle by half of what the cell has over a least spacing, so
+that no two places stand nearer than that spacing and no place looks at another. A place hangs on
+the seed and its own cell alone, mixed by SplitMix64's steps into the module's `Pcg`, so a part of
+a rectangle gives the places the whole would have given it, and the pinned hash
+`15316634526610462755` is read on Linux. `Placement.Keep` takes the places as a sequence, and a
+least and a greatest size, and gives each kept place a size and a yaw drawn from a stream of its
+seed that the chance's draw does not share, so a place's size does not hang on how close its chance
+was. A `Planted` carries both, one and nothing by default, so every call written before keeps
+its values. The reading is `2026-12-02-item-9-forest.webp`, which shows from above, and then at
+forty meters across, the hash's trees clumped and touching at one size beside the scattered trees
+standing clear of each other at sizes from 0.5 to 1.8. The tests pass, 219.

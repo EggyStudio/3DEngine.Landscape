@@ -14,6 +14,17 @@ Eroded noise and two hills on 193 by 193 points from above, then the splat recip
 of flow, which makes the ground the erosion's water gathers on a blue material, and a range of
 curvature, which thins the trees on ridges.
 
+![](.github/assets/readings/2026-12-02-item-9-forest.webp)
+The splat recipe's ground on 129 by 129 points from above with its trees, then forty meters of the
+second hill with each tree a disc of 0.3 m of its size, for places drawn by a hash's jitter at one
+size and for places from `Scatter` at 0.5 to 1.8 of a size, which stand apart where the hash's clump
+and touch.
+
+Commits that day
+
+- `e28d174` A rule takes ranges of curvature and of the erosion's flow beside height and steepness,
+  so wet ground and trees off ridges follow the land.
+
 ## 2026-11-30
 
 ![](.github/assets/readings/2026-11-30-item-5-strokes.webp)

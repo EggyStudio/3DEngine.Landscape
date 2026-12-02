@@ -80,6 +80,10 @@ var recipes = new Dictionary<string, Recipe>
     // of curvature.
     ["ridges-old"] = Splat(),
     ["ridges-new"] = Splat(),
+    // The same ground with the placement's places taken from a hash of each number, then from a
+    // scatter with a least spacing, a size and a yaw each, marked by a size's radius.
+    ["forest-old"] = Splat(),
+    ["forest-new"] = Splat(),
     // Rough noise and two hills, then the same with one stroke over it of each kind along the same
     // curved path, which raises the ground, lowers it, flattens it to 6 m and smooths it.
     ["strokes-before"] = Strokes(null),
@@ -166,16 +170,19 @@ Vector3? NormalAt(Vector3 place)
     var far = Vector3.Lerp(Texel(c, r + 1), Texel(c + 1, r + 1), u);
     return Vector3.Normalize(Vector3.Lerp(near, far, v));
 }
-var splat = args[1] is "splat" or "placement" or "ridges-old" or "ridges-new" or "flow-old" or "flow-new"
+var splat = args[1] is "splat" or "placement" or "ridges-old" or "ridges-new" or "forest-old" or "forest-new" or "flow-old" or "flow-new"
     ? SplatMap.Of(field, rules, trace) : null;
 
-// The placement recipe's trees, a place every 1.5 m jittered from a hash of its number, kept on
-// grass below 12 m and no steeper than 0.4 by the grass's weight as their density, each marking
-// its nearest point.
+// The placement recipe's trees, a place every 1.5 m jittered from a hash of its number (the
+// forest-new recipe's from Scatter), kept on grass below 12 m and no steeper than 0.4 by the
+// grass's weight as their density, each marking its nearest point.
 var trees = new HashSet<(int, int)>();
-if (args[1] is "placement" or "ridges-old" or "ridges-new")
+var planting = new List<Planted>();
+if (args[1] is "placement" or "ridges-old" or "ridges-new" or "forest-old" or "forest-new")
 {
-    var places = Enumerable.Range(0, 85 * 85).Select(i =>
+    IEnumerable<(Vector3 Place, uint Seed)> places = args[1] == "forest-new"
+        ? Scatter.Places(new(-63f, -63f), new(63f, 63f), 1.5f, 0.75f, 5)
+        : Enumerable.Range(0, 85 * 85).Select(i =>
     {
         // A hash of the number by Murmur3's finalizer, whose bits do not follow the number's.
         var hash = (uint)i * 2654435761u;
@@ -190,8 +197,19 @@ if (args[1] is "placement" or "ridges-old" or "ridges-new")
     var rule = args[1] == "ridges-new"
         ? new PlacementRule(lowest: 1f, highest: 12f, heightBlend: 1f, mostSteep: 0.4f, steepBlend: 0.1f, leastCurve: -0.01f, curveBlend: 0.03f)
         : new PlacementRule(lowest: 1f, highest: 12f, heightBlend: 1f, mostSteep: 0.4f, steepBlend: 0.1f);
-    foreach (var planted in Placement.Keep(field, places, rule, DensityMap.Of(splat!, 1)))
-        trees.Add(((int)MathF.Round(planted.Place.X / field.Spacing + (field.Columns - 1) * 0.5f), (int)MathF.Round(planted.Place.Z / field.Spacing + (field.Rows - 1) * 0.5f)));
+    var scattered = args[1] == "forest-new";
+    foreach (var planted in Placement.Keep(field, places, rule, DensityMap.Of(splat!, 1), null, scattered ? 0.5f : 1f, scattered ? 1.8f : 1f))
+    {
+        planting.Add(planted);
+        // A tree marks its nearest point and every point within 0.6 m of its size.
+        var (x, z) = (planted.Place.X / field.Spacing + (field.Columns - 1) * 0.5f, planted.Place.Z / field.Spacing + (field.Rows - 1) * 0.5f);
+        trees.Add(((int)MathF.Round(x), (int)MathF.Round(z)));
+        var reach = (int)MathF.Ceiling(0.6f * planted.Size / field.Spacing);
+        for (var dz = -reach; dz <= reach; dz++)
+            for (var dx = -reach; dx <= reach; dx++)
+                if (MathF.Sqrt(MathF.Pow(MathF.Round(x) + dx - x, 2) + MathF.Pow(MathF.Round(z) + dz - z, 2)) * field.Spacing <= 0.6f * planted.Size)
+                    trees.Add(((int)MathF.Round(x) + dx, (int)MathF.Round(z) + dz));
+    }
 }
 
 // A corner's color, the splat map's materials blended by their weights at its point, the step's
@@ -222,6 +240,40 @@ foreach (var (view, yaw, pitch, wide) in new[] { ("oblique", 45f, 35f, 720), ("a
     var path = Path.Combine(args[0], $"{args[1]}-{view}.png");
     WritePng(path, Smooth(Draw(tiles, Tint, NormalAt, yaw * MathF.PI / 180f, pitch * MathF.PI / 180f, sun, wide * Samples), Samples));
     Console.WriteLine(path);
+}
+
+// The forest recipes' close view, 40 m of the second hill's flank from above at 11 pixels a
+// meter, the ground by the splat map and each tree a disc of 0.3 m of its size, so the sizes and
+// the spacing that one point of the field cannot hold are seen.
+if (args[1] is "forest-old" or "forest-new")
+{
+    const int Close = 440;
+    var (originX, originZ, scale) = (0f, -34f, 40f / Close);
+    var close = new byte[Close * Close * 3];
+    for (var py = 0; py < Close; py++)
+    {
+        for (var px = 0; px < Close; px++)
+        {
+            var (wx, wz) = (originX + (px + 0.5f) * scale, originZ + (py + 0.5f) * scale);
+            var (gc, gr) = ((int)MathF.Round(wx / field.Spacing + (field.Columns - 1) * 0.5f), (int)MathF.Round(wz / field.Spacing + (field.Rows - 1) * 0.5f));
+            var ground = Vector3.Zero;
+            for (var m = 0; m < colors.Length; m++) ground += splat!.Weight(m, gc, gr) * colors[m];
+            foreach (var planted in planting)
+            {
+                var radius = 0.3f * planted.Size;
+                var (dx, dz) = (planted.Place.X - wx, planted.Place.Z - wz);
+                var gap = MathF.Sqrt(dx * dx + dz * dz);
+                if (gap <= radius) ground = new Vector3(0.03f, 0.10f, 0.03f);
+                else if (gap <= radius + scale) ground = Vector3.Lerp(new Vector3(0.03f, 0.10f, 0.03f), ground, (gap - radius) / scale);
+            }
+
+            for (var c = 0; c < 3; c++) close[(py * Close + px) * 3 + c] = (byte)Math.Clamp((int)(ground[c] * 255f + 0.5f), 0, 255);
+        }
+    }
+
+    var closePath = Path.Combine(args[0], $"{args[1]}-close.png");
+    WritePng(closePath, (Close, Close, close));
+    Console.WriteLine(closePath);
 }
 
 var contours = Path.Combine(args[0], $"{args[1]}-contours.png");
