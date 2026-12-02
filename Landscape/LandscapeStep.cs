@@ -20,6 +20,8 @@ namespace Landscape;
 [System.Text.Json.Serialization.JsonDerivedType(typeof(Hole), "hole")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(Masked), "masked")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(Stroke), "stroke")]
+[System.Text.Json.Serialization.JsonDerivedType(typeof(River), "river")]
+[System.Text.Json.Serialization.JsonDerivedType(typeof(Road), "road")]
 public abstract record LandscapeStep
 {
     /// <summary>For the module's steps alone, which are the only ones a recipe builds.</summary>

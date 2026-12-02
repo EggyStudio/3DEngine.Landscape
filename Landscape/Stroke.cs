@@ -163,8 +163,8 @@ public sealed record Stroke : LandscapeStep
         // The rows the path's box, grown by the radius, reaches, so a short stroke on a large field
         // visits the rows it touches alone.
         var reach = Radius / spacing;
-        var firstRow = Cell(least.Y / spacing + middleZ - reach, rows, MathF.Floor);
-        var lastRow = Cell(most.Y / spacing + middleZ + reach, rows, MathF.Ceiling);
+        var firstRow = PathReach.Cell(least.Y / spacing + middleZ - reach, rows, MathF.Floor);
+        var lastRow = PathReach.Cell(most.Y / spacing + middleZ + reach, rows, MathF.Ceiling);
 
         // A smooth reads the blur the ground has before the stroke, along X into a copy over the
         // rows it needs and down Z as it is applied, as a pass of the Smoothing step does.
@@ -185,7 +185,7 @@ public sealed record Stroke : LandscapeStep
 
         context.Options.Rows(firstRow, lastRow, row =>
         {
-            var near = Nearest(field, row);
+            var near = PathReach.Row(field, Path, Radius, row).Near;
             for (var column = 0; column < columns; column++)
             {
                 var weight = Weight(MathF.Sqrt(near[column]));
@@ -213,42 +213,5 @@ public sealed record Stroke : LandscapeStep
         var back = across[Math.Max(row - 1, 0) * columns + column];
         var front = across[Math.Min(row + 1, rows - 1) * columns + column];
         return (back + 2f * across[row * columns + column] + front) * 0.25f;
-    }
-
-    // The cell a place in cells lies at, held to the field so that a path far off it, or a place
-    // too large for an integer, ends at the edge and touches nothing.
-    private static int Cell(float place, int count, Func<float, float> round) =>
-        (int)Math.Clamp(float.IsNaN(place) ? 0f : round(place), 0f, count - 1);
-
-    // The squares of every point of a row's distance to the nearest part of the path, infinite
-    // where the path's segments, each grown by the radius, do not reach. Only sums, products,
-    // quotients and the floor and ceiling of cells are used, so the same bits come out on every
-    // system and at any thread count.
-    private float[] Nearest(Heightfield field, int row)
-    {
-        var (columns, spacing) = (field.Columns, field.Spacing);
-        var middleX = (columns - 1) * 0.5f;
-        var z = (row - (field.Rows - 1) * 0.5f) * spacing;
-        var near = new float[columns];
-        Array.Fill(near, float.PositiveInfinity);
-        for (var i = 0; i < Math.Max(Path.Count - 1, 1); i++)
-        {
-            var a = Path[i];
-            var b = Path[Math.Min(i + 1, Path.Count - 1)];
-            if (z < MathF.Min(a.Y, b.Y) - Radius || z > MathF.Max(a.Y, b.Y) + Radius) continue;
-            var (alongX, alongZ) = (b.X - a.X, b.Y - a.Y);
-            var length = alongX * alongX + alongZ * alongZ;
-            var first = Cell((MathF.Min(a.X, b.X) - Radius) / spacing + middleX, columns, MathF.Floor);
-            var last = Cell((MathF.Max(a.X, b.X) + Radius) / spacing + middleX, columns, MathF.Ceiling);
-            for (var column = first; column <= last; column++)
-            {
-                var (fromX, fromZ) = ((column - middleX) * spacing - a.X, z - a.Y);
-                var t = length > 0f ? Math.Clamp((fromX * alongX + fromZ * alongZ) / length, 0f, 1f) : 0f;
-                var (offX, offZ) = (fromX - alongX * t, fromZ - alongZ * t);
-                near[column] = MathF.Min(near[column], offX * offX + offZ * offZ);
-            }
-        }
-
-        return near;
     }
 }

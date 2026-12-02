@@ -800,3 +800,18 @@ was. A `Planted` carries both, one and nothing by default, so every call written
 its values. The reading is `2026-12-02-item-9-forest.webp`, which shows from above, and then at
 forty meters across, the hash's trees clumped and touching at one size beside the scattered trees
 standing clear of each other at sizes from 0.5 to 1.8. The tests pass, 219.
+
+Item 10, read against the tree. `River` and `Road` are steps over a shared `Bed`, a path of points
+with a width and a bank. The floor at each point of the path is worked out once from the ground the
+steps before left there, before any cell is changed, so the result does not hang on the order the
+cells are visited in. A river's floor is the lower of the floor before it and the ground less its
+depth, so it never rises along the path and deepens into a rise. A road's floor starts at the
+ground and then follows it within a grade, a rise or fall of the grade times the distance to the
+point before, so it cuts and fills where the ground is steeper. A cell within half the width of the
+path takes the floor, found between the two points of the nearest part, and past that the ground
+comes back over the bank by Hermite's smooth step. The distance code `Stroke` held moved to an
+internal `PathReach` that the beds share, and also gives the place along the path, so the strokes'
+tests pass as they did. The reading is `2026-12-02-item-10-beds.webp`, noise and a cone with a
+river cut across the noise and a road across the cone's flank, from the side and from above with a
+line each meter, laid out as the strokes picture was. The pinned hash `8190973814105538584` is read
+on Linux. The tests pass, 235.

@@ -91,6 +91,11 @@ var recipes = new Dictionary<string, Recipe>
     ["strokes-lower"] = Strokes(StrokeEffect.Lower),
     ["strokes-flatten"] = Strokes(StrokeEffect.Flatten),
     ["strokes-smooth"] = Strokes(StrokeEffect.Smooth),
+    // Rough noise and a cone, then with a river bed cut across the noise from the north to the
+    // south, and with a road laid across the cone's flank at a grade of 0.12.
+    ["beds-before"] = Beds(river: false, road: false),
+    ["beds-river"] = Beds(river: true, road: false),
+    ["beds-road"] = Beds(river: false, road: true),
 };
 
 // The splat recipe's materials as the tests give them, sand, grass, rock and snow, and a color
@@ -500,6 +505,29 @@ static Recipe Strokes(StrokeEffect? effect) => new(129, 129, 1f,
         {
             new Stroke(e, [new(-45f, -35f), new(-15f, 5f), new(15f, -5f), new(45f, 30f)], 12f, 0.6f,
                 e is StrokeEffect.Raise or StrokeEffect.Lower ? 6f : 1f, 6f),
+        }
+        : [],
+]);
+
+// A path of a point every 2 m along a curve from its start to its end, which a bed follows the
+// ground along as closely as its points are near.
+static Vector2[] Winding(Func<float, Vector2> at, int points) =>
+    [.. Enumerable.Range(0, points).Select(i => at(i / (float)(points - 1)))];
+
+static Recipe Beds(bool river, bool road) => new(129, 129, 1f,
+[
+    new Noise(21, 12f, 7, 4f, 0.85f),
+    new Stamp(StampShape.Cone, new(-25f, 10f), 35f, 30f),
+    .. river
+        ? new LandscapeStep[]
+        {
+            new River(Winding(t => new(30f + 16f * MathF.Sin(t * 5f), -58f + 116f * t), 80), 5f, 2f, 5f),
+        }
+        : [],
+    .. road
+        ? new LandscapeStep[]
+        {
+            new Road(Winding(t => new(-60f + 62f * t, 45f - 75f * t + 10f * MathF.Sin(t * 6f)), 60), 4f, 3f, 0.12f),
         }
         : [],
 ]);

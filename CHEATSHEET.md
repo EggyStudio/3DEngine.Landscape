@@ -228,6 +228,23 @@ Lower = 1,                                               // The ground sinks by 
 Flatten = 2,                                             // The ground is drawn toward the stroke's height by the share its strength and weight give, so the path stands at the height and its edge keeps the ground's, as a level for a building is laid
 Smooth = 3,                                              // The ground is drawn toward its own blur, the one a Smoothing pass makes, by the share its strength and weight give
 
+record Bed                                               // A bed cut along a path across the ground, a floor of a given height at each point of the path that the ground between the path and its banks is drawn to, kept as a step like a stamp
+IReadOnlyList<Vector2> Path { get; init; }               // The points the bed passes through in order, X in X and Z in Y, about the field's middle
+float Width { get; init; }                               // How wide the floor is across the path, in meters
+float Bank { get; init; }                                // How far beyond the floor's edge the ground comes back to its own height, in meters, nothing for a wall
+float Weight(float distance);                            // The weight of a point a distance from the path, from nothing to one
+IReadOnlyList<float> Profile(Heightfield field);         // The floor's height at each point of the path over a field, in meters
+
+record River                                             // A river bed cut along a path, whose floor lies a depth below the ground and never rises along the way the path runs, so water put in at its first point runs out at its last
+River(IReadOnlyList<Vector2> path, float width, float depth, float bank);  // A river's bed along a path
+float Depth { get; init; }                               // How far below the ground the floor lies at the most, in meters
+bool Equals(River? other);                               // Whether two rivers cut the same along the same path, point for point
+
+record Road                                              // A road laid along a path, a flattened bed that follows the ground as closely as a grade allows, cut into the slope it crosses and filled below it, with shoulders that grade back to the ground
+Road(IReadOnlyList<Vector2> path, float width, float bank, float grade);  // A road's bed along a path
+float Grade { get; init; }                               // The steepest slope the road runs at along the path, a rise over a run
+bool Equals(Road? other);                                // Whether two roads are laid the same along the same path, point for point
+
 record Hole                                              // A hole in the ground, the cells whose middles lie within its radius of its place, which no tile draws and no ray meets, for a cave's or a tunnel's mouth an engine fills with a mesh of its own
 Hole(Vector2 place, float radius);                       // A hole of a radius at a place
 Vector2 Place { get; init; }                             // Its middle across the ground, X in X and Z in Y, about the field's middle

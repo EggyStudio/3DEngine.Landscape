@@ -20,8 +20,17 @@ second hill with each tree a disc of 0.3 m of its size, for places drawn by a ha
 size and for places from `Scatter` at 0.5 to 1.8 of a size, which stand apart where the hash's clump
 and touch.
 
+![](.github/assets/readings/2026-12-02-item-10-beds.webp)
+Rough noise and a cone on 129 by 129 points from the side and from above with a line each meter of
+height, then with a river bed 5 m wide and 2 m deep cut across the noise from north to south, whose
+floor never rises along its path, and with a road 4 m wide laid across the cone's flank at a grade
+of 0.12, level across its width with shoulders that grade back to the ground.
+
 Commits that day
 
+- `5b8a24c` A forest's places are drawn one to a cell and kept a least spacing apart, each kept
+  place given a size and a yaw from its seed, so trees stand clear of each other at varied sizes
+  where a hash's jitter clumps them.
 - `e28d174` A rule takes ranges of curvature and of the erosion's flow beside height and steepness,
   so wet ground and trees off ridges follow the land.
 
