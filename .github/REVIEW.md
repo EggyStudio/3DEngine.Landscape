@@ -132,6 +132,20 @@ pointer. One commit an engine, after item 3's first part.
     streams them, read by building a 4,097 field whole and as 16 tiles with every height compared,
     and by a seam picture. One commit after the parts before it.
 
+12. **The erosion filter, ported under its license.** Chosen on 2026-12-03 from three ways put as a
+    selection (a port, an erosion of the module's own, none for the present). The filter is the
+    gradient-aligned stripe erosion published on 2026-03-30 at blog.runevision.com as a Shadertoy
+    (wXcfWn) under MPL-2.0, a filter with cosine and sine and cell pivots and not a stream-power
+    model, which the item's first form misnamed. It is ported as one file keeping its header and its
+    source notice, which is all a file under MPL-2.0 needs in this repository, whose license is
+    MPL-2.0 throughout; the README's erosion passage names the file and its source. The module's
+    determinism rule stands, so the filter's sine, cosine and power are written in the allowed
+    operations as polynomial forms with their error against the originals read and stated in the
+    reply, and the filter is read on the module's height fields before and after with a picture.
+    Where the Shadertoy page refuses a fetch, the source is taken from the post's own listing or
+    asked for in the reply, never written from memory. AGENTS.md's devlog row already carries its
+    link, so nothing there changes.
+
 ## Verdicts
 
 None yet.
@@ -837,3 +851,43 @@ with a spacing off one. The reading is `2026-12-02-item-11-tiles.webp`, a field 
 together from 16 tiles with the seams in red, and 48 m where four tiles meet with a line each
 0.25 m, the lines running across the seams, with 67,600 heights compared and none differing. The
 tests pass, 257.
+
+Item 12, read against the tree. Done, ported from the source pasted into the session, the Shadertoy
+source (wXcfWn), read with the Read tool alone and never run, into one file,
+`Landscape/RidgeErosion.cs`, and registered as the step `ridgeErosion`, its seven properties Scale,
+Strength, Octaves, Seed, Stripes, Gain and Lacunarity. The file carries the post's name and address,
+the Shadertoy address, the MPL-2.0 notice and what it took and left, the hash, the `ridges` function
+with its weight, phase and derivatives, and the turning of the slope a quarter turn for each octave
+with what an octave adds fed back into the slope the next one turns. It leaves the shader's gradient
+noise and height map, which the module's Noise step and the recipe stand in for, its lighting and
+its animation, and the slope the ridges follow is read from the heights the recipe has built so far
+by central differences, not from a noise's derivatives. The step reads one point away, so its Reach
+is 1 and a recipe of it builds in tiles, which `TileTests` holds with the step in its list.
+
+The license line is not read whole. The paste has no header, no author and no license line, the
+post's text I have only through a summary, and the file's header states no copyright year for that
+reason. That the paste is runevision's shader rests on the word given with it and item 12's, and its
+structure (nine cells, a curl fed back, no Phacelle) differs from the third-party port I had first
+read, so the post's license line is read before the push and the header's wording changes if needed.
+The README's table has the row, naming the file, the paste and the post.
+
+The paste has no power function, so none is written. Its cosine and sine are the only calls the
+determinism rule refuses, and they are polynomials in turns, folded to a quarter turn for the sine
+(odd, degree 9) and to a half turn for the cosine (even, degree 10 in the square), Chebyshev
+interpolations whose fit error is 6.7e-9 and 2.2e-10. Against `Math.Sin` and `Math.Cos` over up to
+100 turns each way the measured error is 1.4e-7 for the sine and 1.3e-7 for the cosine, the float's
+own step at that size, and a test holds both under 2e-7. The hash is integers only, with its
+conversion and division exact, so the heights are the same to the bit on every system, pinned in
+the tests as one recipe's hash and two hash tuples, and equal on one thread and on eight.
+
+One trait of the shader is kept and not mended, because the ridges are positive weights with a
+cosine, so flat ground rises by about pi over three, 1.05, of a Strength an octave, and by less on a
+slope where the stripes cancel. The remarks say so and a test holds the steep ground to rising less
+than the flat. A recipe that must keep its heights sets a stamp below the step.
+
+The reading is `2026-12-03-item-12-ridges.webp`, the droplets recipe's noise and two hills on 193
+by 193 points before and after three octaves of 12 m and 0.8 m, from above and from the corner
+(`build/reading.cs`, `ridges-before` and `ridges-after`). The stripes run down both hills'
+slopes, which is the shader's design, and over the flat ground they are short and rough. The build
+holds at no warnings and the tests pass, 270, the width, README, cheatsheet and JSON tests having
+been brought up to the new type, the recipe's pinned hash moving only for the added step.

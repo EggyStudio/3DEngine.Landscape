@@ -20,6 +20,7 @@ the one interface it declares, `ILandscapePictures`, where it binds the module.
 | `Recipe` | A field's size and its ordered steps, each a `LandscapeStep`, a stamp or an operation of the module's, built from flat ground each time |
 | `Stamp` | A shape, `StampShape`, pressed in at a place with a radius and a height and met by a blend, `StampBlend` |
 | `Noise`, `Terrace`, `Smoothing`, `ThermalErosion`, `HydraulicErosion` | The procedural operations, fractal gradient noise from a seed, terraces with a flat tread, a binomial blur, ground slumping to its talus, and droplets from a seed cutting channels and filling the feet of slopes |
+| `RidgeErosion` | Ridges laid down the slope of the ground a recipe has built so far, a few octaves of them, each finer one turned by the slope the coarser ones left, a port of the shader of the post "Fast and Gorgeous Erosion Filter" by Rune Skovbo Johansen (runevision) of 2026-03-30, at https://blog.runevision.com/2026/03/fast-and-gorgeous-erosion-filter.html and on Shadertoy as wXcfWn, taken from a copy of its source, whole in `Landscape/RidgeErosion.cs`, whose header carries the post's notice, the shader being under the Mozilla Public License 2.0 as the module is, its sine and cosine polynomials so that the heights are the same to the bit on every system, reading one point away so that a recipe of it builds in tiles |
 | `LandscapeTile` | A window of a recipe's field built alone, by `Recipe.BuildTile` for a square of cells with the row it shares with its neighbor or by `Recipe.BuildWindow` for any rectangle, its points equal to the whole's in every bit, with where it lies in the whole's columns and rows and where its middle lies in meters, for a host that streams a world a tile at a time, which `Recipe.CanTile` says a recipe allows, a hydraulic erosion, a river or a road reaching the whole field and refusing it |
 | `LandscapeBuilder` | A recipe built and built again after each change from the first step that changed, each rebuild giving a `LandscapeChange` with the `LandscapeArea` of points it changed and the tiles that reaches |
 | `ErosionTrace` | What a hydraulic erosion's droplets left, a water-passed value a point normalized so that 1 is the field's mean and the meters of sediment laid, taken by `HydraulicErosion.Erode`, by a builder given `BuildOptions.KeepErosion` as `LandscapeBuilder.Erosion`, or into a `BuildContext`, and read by a rule's range of flow in `SplatMap.Of` and `Placement.Keep`, a rule's range of curvature taking `Heightfield.Curvature`, positive in a hollow and negative on a ridge |
@@ -44,7 +45,7 @@ pictures of a reading, with no window and no GPU. `--no-cache` builds the librar
 file-based program's cached build does not follow a change to a project it references:
 
 ```bash
-dotnet run --no-cache build/reading.cs -- <folder> <stamps|erosion-before|erosion-after|droplets-before|droplets-after|splat|placement|picture|distance|distance-bare|far-fine|far-corners|far-mapped|holes|masked|lod>
+dotnet run --no-cache build/reading.cs -- <folder> <stamps|erosion-before|erosion-after|ridges-before|ridges-after|droplets-before|droplets-after|splat|placement|picture|distance|distance-bare|far-fine|far-corners|far-mapped|holes|masked|lod>
 ```
 
 `build/bench.cs` builds a recipe of every step at 513, 1,025, 2,049 and 4,097 points a side and

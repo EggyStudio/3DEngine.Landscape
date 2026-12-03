@@ -38,6 +38,10 @@ var recipes = new Dictionary<string, Recipe>
     // Noise and two hills, before and after 150,000 droplets of hydraulic erosion.
     ["droplets-before"] = Droplets(eroded: false),
     ["droplets-after"] = Droplets(eroded: true),
+    // The droplets recipe's ground before and after three octaves of ridge erosion, stripes laid
+    // down its slopes 12 m across.
+    ["ridges-before"] = Ridges(eroded: false),
+    ["ridges-after"] = Ridges(eroded: true),
     // The tests' ground of three stamps, noise and a steep cone (Landscape.Tests/SplatTests.cs),
     // drawn in the colors of the splat map's four materials.
     ["placement"] = Splat(),
@@ -571,6 +575,12 @@ static Recipe Droplets(bool eroded) => new(193, 193, 1f,
     new Stamp(StampShape.Dome, new(-30f, -20f), 60f, 40f),
     new Stamp(StampShape.Cone, new(45f, 40f), 40f, 30f),
     .. eroded ? new LandscapeStep[] { new HydraulicErosion(8, 150_000) } : [],
+]);
+
+static Recipe Ridges(bool eroded) => new(193, 193, 1f,
+[
+    .. Droplets(eroded: false).Steps,
+    .. eroded ? new LandscapeStep[] { new RidgeErosion(12f, 0.8f, 3) } : [],
 ]);
 
 static Recipe Strokes(StrokeEffect? effect) => new(129, 129, 1f,

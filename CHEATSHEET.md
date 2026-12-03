@@ -123,6 +123,16 @@ int Radius { get; init; }                                // How many spacings fr
 float Scale { get; init; }                               // The height in meters a droplet's capacity and speed reckon its fall against
 ErosionTrace Erode(Heightfield field);                   // Erodes a field and gives where the droplets ran and laid their sediment
 
+record RidgeErosion                                      // Ridges laid down the slope of the ground by octaves, the gullies and runnels a slope shows where water has run down it, found from the ground's slope alone
+RidgeErosion(float scale, float strength, int octaves = 4, int seed = 0, float stripes = 2f, float gain = 0.5f, float lacunarity = 2f);  // Ridges of a size at a strength, over a count of octaves
+float Scale { get; init; }                               // The width of the first octave's cells in meters
+float Strength { get; init; }                            // How high the first octave's ridges stand in meters
+int Octaves { get; init; }                               // How many octaves, from one to 16
+int Seed { get; init; }                                  // Which ridges, the same seed giving the same ones
+float Stripes { get; init; }                             // How many stripes a cell holds across a slope of one
+float Gain { get; init; }                                // How much of an octave's height the next keeps
+float Lacunarity { get; init; }                          // How many times narrower each octave's cells are than the one before's
+
 record LandscapeTile                                     // A window of the field a recipe describes, built alone, whose points are the points the whole field has there to the bit, for a host that streams a world a tile at a time
 LandscapeTile(Heightfield Field, int FirstColumn, int FirstRow, Vector2 Center);
 Heightfield Field { get; init; }                         // The window's heights as a field of its own, about its own middle, so that everything the module does with a field, a mesh, a normal map, a splat map or a placement, does it with a tile

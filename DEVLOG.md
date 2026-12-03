@@ -6,6 +6,18 @@ under `.github/assets/readings` as WebP files named by their day, each on the da
 the notes written beside them as Markdown files named the same way. A line under Done names the item
 of .github/REVIEW.md or .github/REVIEW-ARCHIVE.md and the commit that closed it.
 
+## 2026-12-03
+
+![](.github/assets/readings/2026-12-03-item-12-ridges.webp)
+Noise and two hills on 193 by 193 points from above and from the corner, before and after three
+octaves of ridge erosion of 12 m and 0.8 m, whose stripes run down the hills' slopes and which lift
+the flat ground by about a strength an octave.
+
+Commits that day
+
+- `426bc46` A ridge erosion step lays stripes down the slope of the ground, ported from a published
+  shader into one file with its polynomial sine and cosine so the heights match on every system.
+
 ## 2026-12-02
 
 ![](.github/assets/readings/2026-12-02-item-8-curve-flow.webp)
@@ -34,6 +46,9 @@ unbroken, the 67,600 heights of the tiles all equal in every bit to the whole's.
 
 Commits that day
 
+- `8cc731a` A recipe builds any window of its field, or a tile with the row it shares with its
+  neighbor, to the same bits as the whole, and refuses a recipe whose erosion or bed reaches the
+  whole field.
 - `170e1d8` A river bed and a road are steps that cut a floor of a width along a path, the river
   never rising and the road within a grade, with banks that grade back to the ground.
 - `5b8a24c` A forest's places are drawn one to a cell and kept a least spacing apart, each kept

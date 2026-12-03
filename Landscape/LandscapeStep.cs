@@ -17,6 +17,7 @@ namespace Landscape;
 [System.Text.Json.Serialization.JsonDerivedType(typeof(Smoothing), "smoothing")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(ThermalErosion), "thermalErosion")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(HydraulicErosion), "hydraulicErosion")]
+[System.Text.Json.Serialization.JsonDerivedType(typeof(RidgeErosion), "ridgeErosion")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(Hole), "hole")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(Masked), "masked")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(Stroke), "stroke")]

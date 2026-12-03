@@ -17,6 +17,7 @@ public class RecipeJsonTests
         new Smoothing(2),
         new ThermalErosion(0.7f, 20, 0.4f),
         new HydraulicErosion(5, 500, lifetime: 20, inertia: 0.1f, radius: 2, scale: 12.5f),
+        new RidgeErosion(6.5f, 0.3f, 3, -9, 2.5f, 0.45f, 1.9f),
     ]);
 
     private static string Text(Recipe recipe)
@@ -41,7 +42,7 @@ public class RecipeJsonTests
 
     // The hash of the recipe of every step's heights, read on Linux at the commit that wrote these
     // tests and held on Windows and macOS by the build workflow.
-    private const ulong PinnedEvery = 10450425311743270220ul;
+    private const ulong PinnedEvery = 13649422310689182748ul;
 
     [Fact]
     public void A_Stamp_Is_Written_By_Its_Kind_And_Its_Numbers_In_Camel_Case()

@@ -25,6 +25,7 @@ public class TileTests
         new Terrace(size * 0.01f, 0.3f),
         new Smoothing(2),
         new ThermalErosion(0.5f, 3),
+        new RidgeErosion(size * 0.03f, size * 0.004f, 3, 5),
         new Hole(new(size * 0.15f, -size * 0.1f), size * 0.03f),
     ];
 
